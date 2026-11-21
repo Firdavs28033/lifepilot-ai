@@ -12,6 +12,7 @@ import '../../../core/theme/app_spacing.dart';
 import '../../../core/ui/ui.dart';
 import '../../../l10n/generated/app_localizations.dart';
 import '../application/account_controller.dart';
+import '../../sync/sync.dart';
 import '../domain/account.dart';
 import 'account_errors.dart';
 import 'account_forms.dart';
@@ -162,17 +163,17 @@ Future<void> showWorkspaceChoice(BuildContext context, WidgetRef ref) async {
             children: [
               Text(l10n.accountWorkspaceBody, style: text.bodyMedium),
               option(
-                const Key('workspace-use'),
-                l10n.accountWorkspaceUse,
-                l10n.accountWorkspaceUseBody,
-                true,
-                primary: true,
-              ),
-              option(
                 const Key('workspace-separate'),
                 l10n.accountWorkspaceSeparate,
                 l10n.accountWorkspaceSeparateBody,
                 false,
+                primary: true,
+              ),
+              option(
+                const Key('workspace-import'),
+                l10n.accountWorkspaceImport,
+                l10n.accountWorkspaceImportBody,
+                true,
               ),
             ],
           ),
@@ -181,7 +182,9 @@ Future<void> showWorkspaceChoice(BuildContext context, WidgetRef ref) async {
     },
   );
   if (useGuest == null) return;
-  await ref.read(accountControllerProvider.notifier).chooseWorkspace(useGuestData: useGuest);
+  await ref.read(accountControllerProvider.notifier).chooseWorkspace();
+  // Importing asks for its own consent (what is uploaded, to where) before anything moves.
+  if (useGuest && context.mounted) await context.push(AppRoutes.syncImportGuest);
 }
 
 /// Signed-in devices; the user can end any of their own sessions.
@@ -398,6 +401,27 @@ class _AccountDataScreenState extends ConsumerState<AccountDataScreen> {
     }
   }
 
+  Future<void> _removeLocal() async {
+    final l10n = AppLocalizations.of(context);
+    final counts = ref.read(syncControllerProvider).counts;
+    final waiting = counts.pending + counts.conflicts + counts.failed;
+    final ok = await LifeConfirmationDialog.show(
+      context,
+      title: l10n.syncRemoveLocalTitle,
+      message: waiting > 0
+          ? '${l10n.syncRemoveLocalConfirm}\n\n${l10n.syncRemoveLocalUnsynced(waiting)}'
+          : l10n.syncRemoveLocalConfirm,
+      confirmLabel: l10n.syncRemoveLocalAction,
+      cancelLabel: l10n.cancel,
+      destructive: true,
+    );
+    if (!ok || !mounted) return;
+    await ref.read(accountControllerProvider.notifier).removeLocalData();
+    if (!mounted) return;
+    LifeSnackbar.show(context, l10n.syncRemoveLocalDone);
+    context.go(AppRoutes.profile);
+  }
+
   Future<void> _delete() async {
     final l10n = AppLocalizations.of(context);
     final user = ref.read(accountControllerProvider).user;
@@ -408,7 +432,9 @@ class _AccountDataScreenState extends ConsumerState<AccountDataScreen> {
     );
     if (confirmed == null || !mounted) return;
     try {
-      await ref.read(accountControllerProvider.notifier).deleteAccount(confirmed.password);
+      await ref
+          .read(accountControllerProvider.notifier)
+          .deleteAccount(confirmed.password, removeLocalData: confirmed.removeLocal);
       if (!mounted) return;
       LifeSnackbar.show(context, l10n.accountDeleted);
       context.go(AppRoutes.profile);
@@ -456,6 +482,17 @@ class _AccountDataScreenState extends ConsumerState<AccountDataScreen> {
             ),
           ],
           AppSpacing.gapXxl,
+          Text(l10n.syncRemoveLocalTitle, style: text.titleMedium),
+          AppSpacing.gapXs,
+          Text(l10n.syncRemoveLocalBody, style: text.bodySmall),
+          AppSpacing.gapMd,
+          LifeSecondaryButton(
+            key: const Key('account-remove-local'),
+            label: l10n.syncRemoveLocalTitle,
+            icon: Icons.phonelink_erase_outlined,
+            onPressed: _removeLocal,
+          ),
+          AppSpacing.gapXxl,
           Text(
             l10n.accountDelete,
             style: text.titleMedium?.copyWith(color: StatusColors.of(context).dangerText),
@@ -476,9 +513,10 @@ class _AccountDataScreenState extends ConsumerState<AccountDataScreen> {
 }
 
 class _DeleteConfirmation {
-  const _DeleteConfirmation(this.password);
+  const _DeleteConfirmation(this.password, {required this.removeLocal});
 
   final String? password;
+  final bool removeLocal;
 }
 
 class _DeleteDialog extends StatefulWidget {
@@ -492,6 +530,7 @@ class _DeleteDialog extends StatefulWidget {
 
 class _DeleteDialogState extends State<_DeleteDialog> {
   final _password = TextEditingController();
+  var _removeLocal = true;
 
   @override
   void dispose() {
@@ -520,6 +559,14 @@ class _DeleteDialogState extends State<_DeleteDialog> {
               autofillHints: const [AutofillHints.password],
             ),
           ],
+          AppSpacing.gapMd,
+          CheckboxListTile(
+            key: const Key('delete-remove-local'),
+            contentPadding: EdgeInsets.zero,
+            value: _removeLocal,
+            onChanged: (v) => setState(() => _removeLocal = v ?? true),
+            title: Text(l10n.syncDeleteAlsoLocal),
+          ),
         ],
       ),
       actions: [
@@ -530,9 +577,12 @@ class _DeleteDialogState extends State<_DeleteDialog> {
             backgroundColor: scheme.error,
             foregroundColor: scheme.onError,
           ),
-          onPressed: () =>
-              Navigator.of(context)
-                  .pop(_DeleteConfirmation(widget.needsPassword ? _password.text : null)),
+          onPressed: () => Navigator.of(context).pop(
+            _DeleteConfirmation(
+              widget.needsPassword ? _password.text : null,
+              removeLocal: _removeLocal,
+            ),
+          ),
           child: Text(l10n.accountDelete),
         ),
       ],

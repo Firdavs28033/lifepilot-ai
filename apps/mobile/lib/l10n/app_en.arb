@@ -968,7 +968,7 @@
   },
   "accountSignOut": "Sign out",
   "@accountSignOut": {},
-  "accountSignOutBody": "Shows guest data again. This account's data stays on the device.",
+  "accountSignOutBody": "Shows guest data again. This account's data stays on the device; unsynced changes are uploaded at the next sign-in.",
   "@accountSignOutBody": {},
   "accountSignOutEverywhere": "Sign out of all devices",
   "@accountSignOutEverywhere": {},
@@ -984,7 +984,7 @@
   "@accountYourData": {},
   "accountExport": "Export account data",
   "@accountExport": {},
-  "accountExportBody": "Shows everything the server stores about your account. Tasks, goals and habits stay on this device and are not included.",
+  "accountExportBody": "Shows everything the server stores about your account, including synchronized tasks, goals and habits. Data that exists only on a device is not included.",
   "@accountExportBody": {},
   "accountExportCopy": "Copy",
   "@accountExportCopy": {},
@@ -994,21 +994,17 @@
   "@accountDelete": {},
   "accountDeleteConfirmTitle": "Delete your account?",
   "@accountDeleteConfirmTitle": {},
-  "accountDeleteBody": "Permanently deletes your account, profile and sessions from the server. This cannot be undone. Data saved on this device is not erased by this step.",
+  "accountDeleteBody": "Permanently deletes your account, profile, sessions and synchronized data from the server. This cannot be undone.",
   "@accountDeleteBody": {},
   "accountDeleted": "Account deleted",
   "@accountDeleted": {},
   "accountWorkspaceTitle": "Use this device's data with your account?",
   "@accountWorkspaceTitle": {},
-  "accountWorkspaceBody": "This device already has tasks, goals or habits from guest mode. Nothing is uploaded either way.",
+  "accountWorkspaceBody": "This device already has tasks, goals or habits from guest mode. Nothing is uploaded unless you choose to import it.",
   "@accountWorkspaceBody": {},
-  "accountWorkspaceUse": "Use with my account",
-  "@accountWorkspaceUse": {},
-  "accountWorkspaceUseBody": "Your current data becomes this account's data on this device. Guest mode starts empty.",
-  "@accountWorkspaceUseBody": {},
   "accountWorkspaceSeparate": "Keep separate",
   "@accountWorkspaceSeparate": {},
-  "accountWorkspaceSeparateBody": "Your account starts empty. Guest data stays available when you sign out.",
+  "accountWorkspaceSeparateBody": "Your account gets its own space on this device. Guest data stays in guest mode.",
   "@accountWorkspaceSeparateBody": {},
   "accountErrorCredentials": "Email or password is incorrect.",
   "@accountErrorCredentials": {},
@@ -1027,5 +1023,174 @@
   "accountErrorSession": "Your session has ended. Please sign in again.",
   "@accountErrorSession": {},
   "accountErrorGeneric": "Something went wrong. Please try again.",
-  "@accountErrorGeneric": {}
+  "@accountErrorGeneric": {},
+  "accountWorkspaceImport": "Import into my account…",
+  "@accountWorkspaceImport": {},
+  "accountWorkspaceImportBody": "Choose what to copy into your account. You will see exactly what is uploaded before anything happens.",
+  "@accountWorkspaceImportBody": {},
+  "syncTitle": "Sync",
+  "@syncTitle": {},
+  "syncLocalOnly": "Local only",
+  "@syncLocalOnly": {},
+  "syncLocalOnlyBody": "Your data is stored on this device and is not uploaded.",
+  "@syncLocalOnlyBody": {},
+  "syncSynced": "Synced",
+  "@syncSynced": {},
+  "syncSyncing": "Syncing…",
+  "@syncSyncing": {},
+  "syncPending": "Changes waiting to sync",
+  "@syncPending": {},
+  "syncOffline": "Offline",
+  "@syncOffline": {},
+  "syncOfflineBody": "Cannot reach the server. Your changes are kept and will sync later.",
+  "@syncOfflineBody": {},
+  "syncFailed": "Sync failed",
+  "@syncFailed": {},
+  "syncFailedBody": "The server could not be used right now. LifePilot will try again.",
+  "@syncFailedBody": {},
+  "syncAttention": "Needs your attention",
+  "@syncAttention": {},
+  "syncAttentionCount": "{count, plural, one{1 item needs your attention} other{{count} items need your attention}}",
+  "@syncAttentionCount": {
+    "placeholders": {
+      "count": {
+        "type": "num"
+      }
+    }
+  },
+  "syncNever": "Not synced yet",
+  "@syncNever": {},
+  "syncLastSynced": "Last synced {date}, {time}",
+  "@syncLastSynced": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      },
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "syncPendingCount": "{count, plural, one{1 change waiting} other{{count} changes waiting}}",
+  "@syncPendingCount": {
+    "placeholders": {
+      "count": {
+        "type": "num"
+      }
+    }
+  },
+  "syncNow": "Sync now",
+  "@syncNow": {},
+  "syncUploadDeviceTitle": "Upload this device's data",
+  "@syncUploadDeviceTitle": {},
+  "syncUploadDeviceCount": "{count, plural, one{1 item exists only on this device} other{{count} items exist only on this device}}",
+  "@syncUploadDeviceCount": {
+    "placeholders": {
+      "count": {
+        "type": "num"
+      }
+    }
+  },
+  "syncUploadDeviceBody": "These items were created on this device before sync was available and are not in your account yet.",
+  "@syncUploadDeviceBody": {},
+  "syncImportGuestTitle": "Import guest data",
+  "@syncImportGuestTitle": {},
+  "syncImportGuestBody": "Copy data from guest mode into your account. Guest data stays unchanged on this device.",
+  "@syncImportGuestBody": {},
+  "syncUploadServerNote": "The selected items will be stored on the LifePilot server in your account and synchronized with your other devices. You can export or delete them with your account at any time.",
+  "@syncUploadServerNote": {},
+  "syncCategoryTasks": "Tasks",
+  "@syncCategoryTasks": {},
+  "syncCategoryGoals": "Goals and milestones",
+  "@syncCategoryGoals": {},
+  "syncCategoryHabits": "Habits and check-ins",
+  "@syncCategoryHabits": {},
+  "syncItemCount": "{count, plural, one{1 item} other{{count} items}}",
+  "@syncItemCount": {
+    "placeholders": {
+      "count": {
+        "type": "num"
+      }
+    }
+  },
+  "syncNothingToUpload": "There is nothing to upload.",
+  "@syncNothingToUpload": {},
+  "syncImportConfirm": "Import and upload",
+  "@syncImportConfirm": {},
+  "syncUploadConfirm": "Upload",
+  "@syncUploadConfirm": {},
+  "syncUploadQueued": "{count, plural, one{1 item will be uploaded} other{{count} items will be uploaded}}",
+  "@syncUploadQueued": {
+    "placeholders": {
+      "count": {
+        "type": "num"
+      }
+    }
+  },
+  "syncConflictsTitle": "Needs your attention",
+  "@syncConflictsTitle": {},
+  "syncConflictsIntro": "These changes could not be synced automatically. Nothing was lost: choose which version to keep.",
+  "@syncConflictsIntro": {},
+  "syncConflictsEmpty": "All clear",
+  "@syncConflictsEmpty": {},
+  "syncConflictsEmptyBody": "Nothing needs your attention.",
+  "@syncConflictsEmptyBody": {},
+  "syncReasonEdited": "It was also changed on another device.",
+  "@syncReasonEdited": {},
+  "syncReasonDeleted": "It was deleted on another device.",
+  "@syncReasonDeleted": {},
+  "syncReasonParentDeleted": "Its goal or habit was deleted on another device.",
+  "@syncReasonParentDeleted": {},
+  "syncReasonRejected": "The server could not accept this change.",
+  "@syncReasonRejected": {},
+  "syncReasonFailed": "This change could not be sent after several attempts.",
+  "@syncReasonFailed": {},
+  "syncOtherVersion": "Other version: {value}",
+  "@syncOtherVersion": {
+    "placeholders": {
+      "value": {
+        "type": "String"
+      }
+    }
+  },
+  "syncKeepLocal": "Keep this device's version",
+  "@syncKeepLocal": {},
+  "syncUseServer": "Use the other version",
+  "@syncUseServer": {},
+  "syncAcceptDeletion": "Accept the deletion",
+  "@syncAcceptDeletion": {},
+  "syncDiscardLocal": "Discard this change",
+  "@syncDiscardLocal": {},
+  "syncDeletedItem": "Deleted item",
+  "@syncDeletedItem": {},
+  "syncTypeTask": "Task",
+  "@syncTypeTask": {},
+  "syncTypeGoal": "Goal",
+  "@syncTypeGoal": {},
+  "syncTypeMilestone": "Milestone",
+  "@syncTypeMilestone": {},
+  "syncTypeHabit": "Habit",
+  "@syncTypeHabit": {},
+  "syncTypeHabitRecord": "Habit check-in",
+  "@syncTypeHabitRecord": {},
+  "syncRemoveLocalTitle": "Remove from this device",
+  "@syncRemoveLocalTitle": {},
+  "syncRemoveLocalBody": "Signs out and deletes this account's tasks, goals and habits from this device only. Synchronized data stays in your account; guest data and other accounts are not affected.",
+  "@syncRemoveLocalBody": {},
+  "syncRemoveLocalConfirm": "Remove this account's data from this device?",
+  "@syncRemoveLocalConfirm": {},
+  "syncRemoveLocalUnsynced": "{count, plural, one{1 change has not been synced yet and will be lost.} other{{count} changes have not been synced yet and will be lost.}}",
+  "@syncRemoveLocalUnsynced": {
+    "placeholders": {
+      "count": {
+        "type": "num"
+      }
+    }
+  },
+  "syncRemoveLocalAction": "Remove",
+  "@syncRemoveLocalAction": {},
+  "syncRemoveLocalDone": "Removed from this device",
+  "@syncRemoveLocalDone": {},
+  "syncDeleteAlsoLocal": "Also remove this account's data from this device",
+  "@syncDeleteAlsoLocal": {}
 }

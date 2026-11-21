@@ -3,6 +3,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/data/app_database.dart';
 import '../../../core/data/db_codec.dart';
+import '../../../core/sync/sync_codec.dart';
+import '../../../core/sync/sync_store.dart';
 import '../domain/planner_task.dart';
 
 /// Task storage contract. Implemented by [DriftTaskRepository] (on-device SQLite).
@@ -29,9 +31,12 @@ abstract interface class TaskRepository {
 }
 
 class DriftTaskRepository implements TaskRepository {
-  DriftTaskRepository(this._db);
+  DriftTaskRepository(this._db) : _sync = SyncStore(_db);
 
   final AppDatabase _db;
+
+  /// Outbox writes share the repository transaction (atomic change + operation).
+  final SyncStore _sync;
 
   SimpleSelectStatement<$TasksTable, TaskRow> _ordered() => _db.select(_db.tasks)
     ..orderBy([
@@ -80,11 +85,15 @@ class DriftTaskRepository implements TaskRepository {
 
   @override
   Future<void> upsert(PlannerTask task) => _db.transaction(() async {
+    final before = (await SyncCodec.read(_db, SyncEntity.task, task.id)).data;
     await _db.into(_db.tasks).insertOnConflictUpdate(_toCompanion(task));
+    await _sync.recordUpsertIfChanged(SyncEntity.task, task.id, before);
   });
 
   @override
   Future<void> delete(String id) => _db.transaction(() async {
+    final known = await SyncCodec.read(_db, SyncEntity.task, id);
+    if (known.data != null) await _sync.recordDelete(SyncEntity.task, id, known.version);
     await (_db.delete(_db.tasks)..where((t) => t.id.equals(id))).go();
   });
 

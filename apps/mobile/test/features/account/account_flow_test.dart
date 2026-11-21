@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:lifepilot/app/bootstrap.dart';
+import 'package:lifepilot/core/data/workspace.dart';
+import 'package:lifepilot/features/sync/application/sync_controller.dart';
 import 'package:lifepilot/core/auth/session_store.dart';
 import 'package:lifepilot/core/data/app_database.dart';
 import 'package:lifepilot/features/account/application/account_controller.dart';
@@ -8,6 +9,7 @@ import 'package:lifepilot/features/planner/domain/planner_task.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../helpers/fake_account.dart';
+import '../../helpers/fake_sync_server.dart';
 import '../../helpers/test_app.dart';
 
 Future<void> _seedGuestTask(AppDatabase db) =>
@@ -27,6 +29,9 @@ Future<void> _scrollTo(WidgetTester tester, Finder finder, {bool up = false}) as
 
 Future<void> _tapVisible(WidgetTester tester, Finder finder) async {
   await _scrollTo(tester, finder);
+  // Scrolling stops as soon as the item peeks in; bring it fully into view.
+  await tester.ensureVisible(finder);
+  await tester.pumpAndSettle();
   await tester.tap(finder);
   await tester.pumpAndSettle();
 }
@@ -68,6 +73,8 @@ void main() {
           accountApiProvider.overrideWithValue(api),
           sessionStoreProvider.overrideWithValue(store),
           databaseOpenerProvider.overrideWithValue(files.open),
+          workspaceFileDeleterProvider.overrideWithValue(files.delete),
+          syncApiProvider.overrideWithValue(FakeSyncApi(FakeSyncServer())),
         ],
       );
 
@@ -159,20 +166,24 @@ void main() {
     expect(find.text('Guest task'), findsWidgets); // back to guest data
   });
 
-  testWidgets('workspace: "use with my account" keeps the data with the account', (tester) async {
+  testWidgets('workspace: importing copies guest data with consent and keeps the source', (
+    tester,
+  ) async {
     await pump(tester, guestTask: true);
     await _openAccount(tester);
     await _signIn(tester);
-    await tester.tap(find.byKey(const Key('workspace-use')));
+    await tester.tap(find.byKey(const Key('workspace-import')));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('stored on the LifePilot server'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('upload-confirm')));
     await tester.pumpAndSettle();
     await tapTab(tester, 'Today');
-    expect(find.text('Guest task'), findsWidgets);
+    expect(find.text('Guest task'), findsWidgets); // copied into the account
 
     await tapTab(tester, 'Profile');
     await _signOut(tester);
     await tapTab(tester, 'Today');
-    // The next person using this phone as a guest does not see the account's data.
-    expect(find.text('Guest task'), findsNothing);
+    expect(find.text('Guest task'), findsWidgets); // guest source preserved
   });
 
   testWidgets('register leads to email verification', (tester) async {
@@ -205,7 +216,10 @@ void main() {
       size: const Size(320, 640),
       textScale: 2,
       deviceLocale: const Locale('ru'),
-      overrides: [accountApiProvider.overrideWithValue(api)],
+      overrides: [
+        accountApiProvider.overrideWithValue(api),
+        syncApiProvider.overrideWithValue(FakeSyncApi(FakeSyncServer())),
+      ],
     );
     await tapTab(tester, 'Профиль');
     await _tapVisible(tester, find.byKey(const Key('account-open')));
@@ -232,6 +246,7 @@ void main() {
         accountApiProvider.overrideWithValue(api),
         sessionStoreProvider.overrideWithValue(store),
         restoredSessionProvider.overrideWithValue(store.session),
+        syncApiProvider.overrideWithValue(FakeSyncApi(FakeSyncServer())),
       ],
     );
     await tapTab(tester, 'Профиль');
@@ -261,12 +276,21 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.textContaining('lifepilot.account-export.v1'), findsOneWidget);
 
+    // Let any transient snackbar (it floats over the bottom of the list) time out.
+    await tester.pump(const Duration(seconds: 4));
+    await tester.pumpAndSettle();
     await _tapVisible(tester, find.byKey(const Key('account-delete')));
     await tester.enterText(find.byKey(const Key('delete-password')), testPassword);
     await tester.tap(find.byKey(const Key('delete-confirm')));
     await tester.pumpAndSettle();
     expect(api.calls, contains('delete:$testPassword'));
     expect(store.session, isNull);
+    // The account's local workspace was removed (checkbox on by default); guest data stays.
+    expect(
+      files.dir.listSync(recursive: true).where((f) => f.path.contains('lifepilot_acct_')),
+      isEmpty,
+    );
+    expect(files.exists('lifepilot'), isTrue);
     await _scrollTo(tester, find.byKey(const Key('account-guest-card')), up: true);
     expect(find.byKey(const Key('account-guest-card')), findsOneWidget);
   });

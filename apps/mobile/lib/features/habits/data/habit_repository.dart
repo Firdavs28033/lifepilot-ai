@@ -4,6 +4,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/data/app_database.dart';
 import '../../../core/data/db_codec.dart';
 import '../../../core/data/ids.dart';
+import '../../../core/sync/sync_codec.dart';
+import '../../../core/sync/sync_store.dart';
 import '../domain/habit.dart';
 
 /// Habit storage contract. A habit is stored with its explicit daily records;
@@ -26,9 +28,10 @@ abstract interface class HabitRepository {
 }
 
 class DriftHabitRepository implements HabitRepository {
-  DriftHabitRepository(this._db);
+  DriftHabitRepository(this._db) : _sync = SyncStore(_db);
 
   final AppDatabase _db;
+  final SyncStore _sync;
 
   JoinedSelectStatement<HasResultSet, dynamic> _joined() =>
       _db.select(_db.habits).join([
@@ -46,6 +49,7 @@ class DriftHabitRepository implements HabitRepository {
   @override
   Future<void> upsert(Habit habit) => _db.transaction(() async {
     final now = DateTime.now();
+    final before = (await SyncCodec.read(_db, SyncEntity.habit, habit.id)).data;
     await _db
         .into(_db.habits)
         .insertOnConflictUpdate(
@@ -59,23 +63,31 @@ class DriftHabitRepository implements HabitRepository {
             updatedAt: DbCodec.instant(habit.updatedAt ?? now),
           ),
         );
+    await _sync.recordUpsertIfChanged(SyncEntity.habit, habit.id, before);
   });
 
   @override
   Future<void> setRecord(String habitId, DateTime day, HabitMark? mark, {required DateTime at}) =>
       _db.transaction(() async {
         final date = DbCodec.date(day);
+        // Same id for the same habit and day on every device (docs/CONFLICT_RESOLUTION.md §2).
+        final id = habitRecordId(habitId, date);
         if (mark == null) {
+          final known = await SyncCodec.read(_db, SyncEntity.habitRecord, id);
+          if (known.data != null) {
+            await _sync.recordDelete(SyncEntity.habitRecord, id, known.version);
+          }
           await (_db.delete(
             _db.habitRecords,
           )..where((r) => r.habitId.equals(habitId) & r.recordDate.equals(date))).go();
           return;
         }
+        final before = (await SyncCodec.read(_db, SyncEntity.habitRecord, id)).data;
         await _db
             .into(_db.habitRecords)
             .insert(
               HabitRecordsCompanion.insert(
-                id: newUuid(),
+                id: id,
                 habitId: habitId,
                 recordDate: date,
                 status: mark.name,
@@ -90,10 +102,15 @@ class DriftHabitRepository implements HabitRepository {
                 target: [_db.habitRecords.habitId, _db.habitRecords.recordDate],
               ),
             );
+        await _sync.recordUpsertIfChanged(SyncEntity.habitRecord, id, before);
       });
 
   @override
   Future<void> delete(String id) => _db.transaction(() async {
+    final known = await SyncCodec.read(_db, SyncEntity.habit, id);
+    final records = await (_db.select(_db.habitRecords)..where((r) => r.habitId.equals(id))).get();
+    await _sync.dropChildren(SyncEntity.habitRecord, [for (final r in records) r.id]);
+    if (known.data != null) await _sync.recordDelete(SyncEntity.habit, id, known.version);
     await (_db.delete(_db.habits)..where((h) => h.id.equals(id))).go();
   });
 

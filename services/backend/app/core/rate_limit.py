@@ -39,6 +39,8 @@ LIMITS = {
     "forgot_ip": Limit("forgot_ip", 10, 3600),
     "reset_account": Limit("reset_account", 10, 900),
     "oauth_ip": Limit("oauth_ip", 30, 900),
+    "sync_push_user": Limit("sync_push_user", 120, 900),
+    "sync_pull_user": Limit("sync_pull_user", 600, 900),
 }
 
 

@@ -77,6 +77,11 @@ docker-compose.yml      Local development stack only
   (`AuthInterceptor`). Network errors never sign the user out.
 - Local workspaces: one SQLite file per account plus the guest file (`WorkspaceRegistry`,
   `WorkspaceController`). Never move, merge, upload or delete workspace files implicitly.
+- Sync (Phase 05): repositories record outbox operations through `SyncStore` **inside the
+  same transaction** as the change; never write synced tables elsewhere without that.
+  Pulled data is written only by `SyncStore.applyPage`. Guest workspaces record nothing.
+  Never upload guest data without the consent screen. Conflicts are never resolved silently.
+  Backend life data is written only by `SyncService` (per-user revision lock).
 - AI: only through `AiCoachService`; Phase 02 binding is `UnavailableAiCoachService`.
   Never simulate AI answers. Never show fabricated data or un-documented scores.
 - Motion: durations via `AppMotion.duration(context, …)` (honors reduced motion).

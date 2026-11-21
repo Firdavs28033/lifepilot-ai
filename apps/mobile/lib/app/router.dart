@@ -6,6 +6,7 @@ import '../core/preferences/app_preferences.dart';
 import '../core/routing/app_routes.dart';
 import '../features/account/account.dart';
 import '../features/coach/presentation/coach_screen.dart';
+import '../features/sync/sync.dart';
 import '../features/foundation/presentation/foundation_screen.dart';
 import '../features/goals/presentation/goal_detail_screen.dart';
 import '../features/goals/presentation/goal_form_screen.dart';
@@ -28,6 +29,9 @@ export '../core/routing/app_routes.dart';
 final _rootKey = GlobalKey<NavigatorState>(debugLabel: 'root');
 
 const _signedInOnly = {
+  AppRoutes.syncConflicts,
+  AppRoutes.syncImportGuest,
+  AppRoutes.syncUploadDevice,
   AppRoutes.accountVerifyEmail,
   AppRoutes.accountSessions,
   AppRoutes.accountChangePassword,
@@ -136,6 +140,15 @@ final routerProvider = Provider<GoRouter>((ref) {
         builder: (_, _) => const ChangePasswordScreen(),
       ),
       GoRoute(path: AppRoutes.accountData, builder: (_, _) => const AccountDataScreen()),
+      GoRoute(path: AppRoutes.syncConflicts, builder: (_, _) => const SyncConflictsScreen()),
+      GoRoute(
+        path: AppRoutes.syncImportGuest,
+        builder: (_, _) => const UploadConsentScreen(source: UploadSource.guest),
+      ),
+      GoRoute(
+        path: AppRoutes.syncUploadDevice,
+        builder: (_, _) => const UploadConsentScreen(source: UploadSource.device),
+      ),
       GoRoute(path: AppRoutes.notifications, builder: (_, _) => const NotificationsScreen()),
       GoRoute(path: AppRoutes.systemStatus, builder: (_, _) => const FoundationScreen()),
     ],

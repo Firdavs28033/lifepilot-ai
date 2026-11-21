@@ -73,6 +73,38 @@ signing, automated audit-event purge (180-day retention documented), device atte
 certificate pinning, encrypted local workspaces (SQLCipher), account linking flow for
 external identities.
 
+## 3a. Phase 05 sync controls
+
+| Control | Status | Where |
+|---------|--------|-------|
+| Ownership only from the access token; composite keys + same-owner foreign keys | Implemented + tested (API and PostgreSQL constraint test) | `app/modules/*/models.py` |
+| Object-level authorization: every sync query scoped by `user_id`; foreign ids address only the caller's rows | Implemented + tested (`test_cross_account_*`, scenario D) | `SyncService` |
+| Idempotent operations; replay never applies twice | Implemented + tested (incl. concurrent duplicates on PostgreSQL) | `sync_operations` |
+| Batch ≤100 operations, body ≤1 MiB (413), pull limit ≤500, strict schemas (`extra=forbid`) | Implemented + tested | `sync/schemas.py`, `router.py` |
+| Rate limits: push 120 / 15 min, pull 600 / 15 min per user | Implemented + tested | `rate_limit.py` |
+| No life-data content in logs (counts and outcome codes only); no raw database errors | Implemented | `SyncService.push` |
+| Account deletion removes all synchronized data; stale clients get 401 | Implemented + tested (scenario E, API and PostgreSQL) | cascades |
+| Mobile requests bound to the workspace's account; context re-checked after each await | Implemented + tested | `SyncEngine`, `accessTokenFor` |
+| Redis holds only hashed rate-limit counters (no sync data) | Implemented | `rate_limit.py` |
+
+## 3b. Local database security (Phase 05 review)
+
+- **Storage:** each workspace is a plain SQLite file in the app's private directory
+  (Android `files/`, iOS Application Support). Other apps cannot read it on a non-rooted
+  device; protection at rest relies on the OS sandbox and **device encryption**
+  (Android file-based encryption; iOS Data Protection — iOS is not built or verified yet;
+  the default class, "complete until first user authentication", is assumed).
+- **Backups:** account workspaces (`files/accounts/`) and credentials are excluded from
+  Android auto-backup, cloud backup and device-to-device transfer. The guest workspace is
+  still backed up (user-owned, unsynced data). Workspaces created before Phase 05 live in
+  the root directory and are still backed up (pre-release only).
+- **Lost or rooted device:** anyone who can unlock the device or root it can read the
+  workspace files. Mitigations available today: remote sign-out (`logout-all`) stops sync;
+  "Remove from this device" deletes an account workspace.
+- **Encryption:** SQLite encryption (e.g. SQLCipher with a Keystore/Keychain-wrapped key) is
+  **not implemented**. Adding it needs a non-destructive re-encryption migration and native
+  libraries; it was not attempted in Phase 05. **Release blocker** for production.
+
 ## 4. Data protection roadmap
 
 - Every user-owned row scoped by `user_id`; authorization enforced in the service layer;

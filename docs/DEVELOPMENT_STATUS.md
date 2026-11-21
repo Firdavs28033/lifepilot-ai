@@ -1,9 +1,91 @@
 # Development Status
 
-_Last updated: 2026-11-21 — Phase 04 (Identity & Security), implemented, not committed_
+_Last updated: 2026-11-21 — Phase 05 (Cloud Sync & Multi-Device), implemented, not committed_
 
 Legend: **Implemented** (built, and verified where stated) · **Planned** · **Deferred** ·
 **Blocked** (cannot proceed or cannot be verified in the current environment).
+
+## Phase 05 summary — Cloud synchronization & multi-device
+
+Design: `SYNC_ARCHITECTURE.md`, `SYNC_PROTOCOL.md`, `CONFLICT_RESOLUTION.md`; schema:
+`DATABASE_SCHEMA.md`; controls: `SECURITY.md` §3a–3b; threats T23–T30; decisions 38–46.
+Baseline before changes: Phase 04 commit `8edd9fa` re-verified (backend 109 passed, Flutter
+198 passed, analyze clean); one Phase 04 defect found and fixed (integration tests did not
+reset Redis rate-limit counters between runs). **Not committed.** No phone was used.
+
+### Phase 05 acceptance criteria
+
+| # | Criterion | Status |
+|---|-----------|--------|
+| 1 | Guest mode remains functional | Met (guest records no operations, never syncs; existing tests pass) |
+| 2 | Account workspaces remain isolated | Met (owner binding, account-bound tokens; mobile scenario D, flow tests) |
+| 3 | Supported entities synchronize | Met (tasks, goals, milestones, habits, records; API + mobile engine tests) |
+| 4 | Offline changes survive restarts | Met (durable outbox, reopen test) |
+| 5 | Push idempotent | Met (API, concurrent PostgreSQL, lost-response mobile test) |
+| 6 | Incremental pull does not skip changes | Met (PostgreSQL concurrent writer/reader test; lock mutation fails it) |
+| 7 | Multiple clients per account | Met (API, PostgreSQL, mobile two-device scenarios) |
+| 8 | Concurrent conflicts handled safely | Met (explicit conflicts, user choice, auto-merge of identical edits) |
+| 9 | Deletions propagate | Met |
+| 10 | No silent resurrection | Met (tombstone version rule) |
+| 11 | Guest import needs explicit consent | Met (consent screen, copied data, idempotent) |
+| 12 | Export includes synchronized data | Met (`lifepilot.account-export.v2`) |
+| 13 | Account deletion prevents restoration | Met (scenario E on API, PostgreSQL, mobile, live container) |
+| 14 | No cross-account exposure detected | Met within tests (`test_cross_account_*`, FK test, scenario D) |
+| 15 | Existing and new tests pass | Met (see checks) |
+| 16 | Flutter analysis clean | Met |
+| 17 | Android debug APK builds | Met |
+| 18 | Documentation complete | Met |
+| – | Real-device verification | **Not done** (no device access authorised) |
+| – | Local database encryption | **Blocked / release blocker** (not implemented) |
+
+### Phase 05 checks executed (2026-11-21, this session)
+
+| Check | Result |
+|-------|--------|
+| Backend `ruff check` / `ruff format --check` | Pass / pass (59 files) |
+| Backend `pytest` (unit/API) | **140 passed**, 16 skipped (integration, by design) |
+| `pytest -m integration` (Docker PostgreSQL 16.6 + Redis 7.4) | **16 passed** (stable over repeated runs) |
+| Alembic `upgrade head`, `check`, `downgrade 0001` + `upgrade head` (dev DB); `check` (integration DB) | Pass |
+| Mutation checks: no version check, unscoped pull, no idempotency, tombstone resurrection, no per-user lock (PostgreSQL), pull overwriting pending edits, random record ids, guest recording, no base chaining | Every mutation failed the relevant tests; code restored |
+| `docker compose config --quiet`; backend image rebuilt; `/health/ready` | Pass; database ok, redis ok |
+| Live smoke test (container): push → replay `already_applied` → second device pull → export v2 → delete account → stale push 401 | Pass (test account deleted) |
+| `flutter pub get`, `dart format --set-exit-if-changed`, `flutter analyze` | Pass, 0 changed, no issues |
+| `flutter test` | **230 passed** (incl. drift v1→v2 migration + data integrity, 22 engine tests, 5 sync UI tests) |
+| `flutter build apk --debug` | Built; merged manifest contains the backup/extraction rules |
+
+### Phase 05 bugs found and fixed during the phase
+
+- Phase 04: integration tests failed on re-run (rate-limit counters in Redis db 15 persisted).
+- Sync run never finished in widget tests: the engine awaited the first event of a watch
+  stream; replaced with a direct query.
+- Chained edits (an edit made while the previous operation's answer was lost) were sent in
+  the same batch and conflicted with themselves; now one operation per entity per batch.
+- Account deletion's local-workspace removal used `path_provider` directly; made injectable.
+
+### Phase 05 tests changed by design
+
+- Milestone sort order is no longer unique (schema v2) — database test updated.
+- Phase 04 "use with my account" (re-assigning the guest file) replaced by consent-based
+  import — registry, controller and flow tests updated accordingly.
+- Expected tables, export format (`v2`) and Alembic head (`0002`) assertions updated.
+
+### Phase 05 dependencies
+
+Mobile: `crypto: ^3.0.8` (SHA-1 for uuid5; previously transitive). Backend: none added.
+
+### Phase 05 known issues & limitations
+
+1. **Release blocker:** local workspaces are not encrypted (SQLCipher not implemented).
+2. No background sync; foreground triggers only (start, restore, resume, local change,
+   manual, retry timer). No connectivity plugin: failed requests are the reconnection signal.
+3. Tombstone/operation-log purge (90 days) is implemented but not scheduled.
+4. Tombstoned content remains on the server until purge.
+5. Milestone and habit-record conflicts are resolved per item; there is no field-level merge.
+6. iOS is not built or verified (Keychain, data protection, backup exclusion of `accounts/`).
+7. Workspaces created before Phase 05 (root directory) are still included in Android backups.
+8. Not device-tested: sync on the Galaxy S25 Ultra, foreground resume trigger, backup rules.
+9. Real multi-device testing used simulated clients (API, PostgreSQL, in-memory fake
+   server on mobile), not two physical phones.
 
 ## Phase 04 summary — Identity, authentication & security
 

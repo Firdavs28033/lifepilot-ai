@@ -41,12 +41,19 @@ async def test_ping_redis_fails_fast_when_unreachable() -> None:
         await client.aclose()
 
 
-def test_metadata_has_naming_convention_and_only_identity_tables() -> None:
-    import app.modules.identity.models  # noqa: F401 - registers the Phase 04 tables
+def test_metadata_has_naming_convention_and_expected_tables() -> None:
+    import app.modules.sync.service  # noqa: F401 - registers every model
 
     assert Base.metadata.naming_convention["pk"] == "pk_%(table_name)s"
-    # Phase 04 adds identity tables only; life data (tasks, goals, habits) stays on device.
+    # Phase 04 identity tables + Phase 05 life data and sync bookkeeping, nothing else.
     assert set(Base.metadata.tables) == {
+        "tasks",
+        "goals",
+        "goal_milestones",
+        "habits",
+        "habit_records",
+        "sync_user_state",
+        "sync_operations",
         "users",
         "user_profiles",
         "auth_sessions",

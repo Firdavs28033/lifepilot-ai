@@ -103,11 +103,20 @@ Index: `ix_goals_status (status)`.
 A day **without** a record is "not recorded"; it is never stored as missed. Clearing a mark
 deletes its row (explicit user action).
 
+### Schema v2 (Phase 05)
+
+Migration 1 → 2 (tested with drift's `SchemaVerifier`, data-integrity test included):
+`server_version INTEGER NOT NULL DEFAULT 0` on the five data tables; `goal_milestones` rebuilt
+(rows copied) without the `(goal_id, sort_order)` unique key; habit record ids rewritten to
+the deterministic `uuid5(habit_id:date)`; new tables `sync_outbox` (durable operations),
+`sync_meta` (owner, cursor, last sync), `sync_conflicts` (operations awaiting the user) and
+`sync_tombstones` (known server versions of deleted ids). Nothing is dropped or reset.
+
 ### Workspaces (Phase 04)
 
 The same schema is used for every local workspace file: the guest workspace (initially the
 original `lifepilot.sqlite`) and one file per account that signed in on the device
-(`lifepilot_acct_<random>.sqlite`). The mapping (account id → file name) is a non-sensitive
+(`accounts/lifepilot_acct_<random>.sqlite` since Phase 05; excluded from Android backups). The mapping (account id → file name) is a non-sensitive
 preference (`WorkspaceRegistry`). Files are never moved, merged or deleted by the app;
 "use with my account" re-assigns the guest file to the account and starts a new empty guest
 file. Sign-out always switches to the guest workspace.
@@ -171,6 +180,23 @@ application-generated UUIDs (v4).
 | `email_verification_tokens` | `id`, `user_id`, `code_hash`, `expires_at`, `used_at`, `attempts`, `created_at` | index `user_id`, FK cascade |
 | `password_reset_tokens` | same shape as verification tokens | index `user_id`, FK cascade |
 | `security_audit_events` | `id`, `user_id` (nullable), `session_id`, `event_type`, `details` (JSON, non-secret), `created_at` | FK → `users` `ON DELETE SET NULL`; indexes `created_at`, (`user_id`, `created_at`) |
+
+### Life data and sync tables (revision 0002, Phase 05)
+
+Additive only (no existing table changed). Verified on PostgreSQL 16: `upgrade head`,
+`alembic check`, `downgrade 0001` + `upgrade head`.
+
+| Table | Key columns | Constraints |
+|-------|-------------|-------------|
+| `tasks`, `goals`, `habits` | PK `(user_id, id)`; same fields as the mobile tables; `server_version` (bigint revision), `deleted_at` (tombstone), `created_at`/`updated_at` (server clock), `client_created_at`/`client_updated_at` (device clock, informational) | FK `user_id → users ON DELETE CASCADE`; CHECKs mirror the mobile schema; index `(user_id, server_version)` |
+| `goal_milestones` | PK `(user_id, id)`, `goal_id`, … | FK `(user_id, goal_id) → goals(user_id, id) ON DELETE CASCADE` (a child can only belong to the same account) |
+| `habit_records` | PK `(user_id, id)`, `habit_id`, `record_date`, `status` | FK `(user_id, habit_id) → habits`; **unique `(user_id, habit_id, record_date)`**; id = `uuid5(namespace, "habit_id:date")` |
+| `sync_user_state` | `user_id` PK, `last_revision`, `tombstone_floor` | locked `FOR UPDATE` by every push |
+| `sync_operations` | PK `(user_id, operation_id)`, entity, resulting `version` | idempotency log, 90-day retention |
+
+Deleted rows stay as tombstones (content kept until purge; 90-day retention; purge implemented
+as `SyncService.purge_tombstones`, **not scheduled**). Account deletion removes every row of
+the account through the cascades.
 
 **Deviation from the Phase 04 prompt (documented in AUTHENTICATION.md §7):** display name,
 language and time zone live only in `user_profiles`, not duplicated on `users`.

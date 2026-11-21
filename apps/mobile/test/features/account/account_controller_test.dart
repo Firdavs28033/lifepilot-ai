@@ -58,7 +58,7 @@ void main() {
     expect(h.state.isSignedIn, isTrue);
     expect(h.store.session!.refreshToken, startsWith('lprt_'));
     expect(h.store.session!.encode(), isNot(contains('access-')));
-    expect(h.controller.accessToken, startsWith('access-'));
+    expect(h.controller.accessToken, contains('access-'));
     final prefsDump = h.prefs.values.toString();
     expect(prefsDump, isNot(contains('lprt_')));
     expect(prefsDump, isNot(contains('access-')));
@@ -69,28 +69,32 @@ void main() {
     final h = _Harness();
     await h.controller.signIn(testEmail, testPassword);
     final file = h.registry.accountFile('user-1');
-    expect(file, startsWith('lifepilot_acct_'));
+    expect(file, startsWith('accounts/lifepilot_acct_'));
     expect(h.workspaces.activeFile, file);
+    expect(h.workspaces.owners[file], 'user-1');
     expect(h.state.workspaceChoicePending, isFalse);
   });
 
-  test('first sign-in with guest data asks; "use with my account" adopts the guest file', () async {
+  test('first sign-in with guest data asks; the account always gets its own workspace', () async {
     final h = _Harness(guestHasData: true);
     await h.controller.signIn(testEmail, testPassword);
     expect(h.state.workspaceChoicePending, isTrue);
     expect(h.workspaces.activations, isEmpty); // nothing switched before the choice
-    await h.controller.chooseWorkspace(useGuestData: true);
-    expect(h.registry.accountFile('user-1'), WorkspaceRegistry.defaultGuestFile);
-    expect(h.registry.guestFile, startsWith('lifepilot_guest_'));
-    expect(h.workspaces.activeFile, WorkspaceRegistry.defaultGuestFile);
+    await h.controller.chooseWorkspace();
+    final file = h.registry.accountFile('user-1')!;
+    expect(file, startsWith('accounts/lifepilot_acct_'));
+    expect(h.workspaces.activeFile, file);
+    expect(h.workspaces.owners[file], 'user-1'); // bound for sync
+    // Guest data is never re-assigned (import is a separate, consented step).
+    expect(h.registry.guestFile, WorkspaceRegistry.defaultGuestFile);
     expect(h.state.workspaceChoicePending, isFalse);
   });
 
   test('"keep separate" leaves guest data for guest mode', () async {
     final h = _Harness(guestHasData: true);
     await h.controller.signIn(testEmail, testPassword);
-    await h.controller.chooseWorkspace(useGuestData: false);
-    expect(h.registry.accountFile('user-1'), startsWith('lifepilot_acct_'));
+    await h.controller.chooseWorkspace();
+    expect(h.registry.accountFile('user-1'), startsWith('accounts/lifepilot_acct_'));
     expect(h.registry.guestFile, WorkspaceRegistry.defaultGuestFile);
     await h.controller.signOut();
     expect(h.workspaces.activeFile, WorkspaceRegistry.defaultGuestFile);
@@ -233,5 +237,38 @@ void main() {
     await expectLater(h.controller.deleteAccount('wrong passphrase'), throwsA(isA<Object>()));
     expect(h.state.isSignedIn, isTrue);
     expect(h.store.session, isNotNull);
+  });
+
+  test('remove local data signs out and deletes only this account workspace', () async {
+    final h = _Harness();
+    await h.controller.signIn(testEmail, testPassword);
+    final file = h.registry.accountFile('user-1')!;
+    await h.controller.removeLocalData();
+    expect(h.state.isSignedIn, isFalse);
+    expect(h.workspaces.activeFile, WorkspaceRegistry.defaultGuestFile);
+    expect(h.workspaces.deleted, [file]);
+    expect(h.registry.accountFile('user-1'), isNull);
+  });
+
+  test('account deletion can keep or remove the local workspace', () async {
+    final keep = _Harness();
+    await keep.controller.signIn(testEmail, testPassword);
+    await keep.controller.deleteAccount(testPassword, removeLocalData: false);
+    expect(keep.workspaces.deleted, isEmpty);
+
+    final remove = _Harness();
+    await remove.controller.signIn(testEmail, testPassword);
+    final file = remove.registry.accountFile('user-1')!;
+    await remove.controller.deleteAccount(testPassword);
+    expect(remove.workspaces.deleted, [file]);
+  });
+
+  test('accessTokenFor binds tokens to one account', () async {
+    final h = _Harness();
+    await h.controller.signIn(testEmail, testPassword);
+    expect(h.controller.accessTokenFor('user-1'), isNotNull);
+    expect(h.controller.accessTokenFor('someone-else'), isNull);
+    await h.controller.signOut();
+    expect(h.controller.accessTokenFor('user-1'), isNull);
   });
 }

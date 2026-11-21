@@ -1,7 +1,11 @@
+import 'dart:io';
+
 import 'package:drift/drift.dart';
 import 'package:drift_flutter/drift_flutter.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path_provider/path_provider.dart';
+
+import 'ids.dart';
 
 part 'app_database.g.dart';
 
@@ -29,6 +33,9 @@ class Tasks extends Table {
   IntColumn get completedAt => integer().nullable()();
   IntColumn get createdAt => integer()();
   IntColumn get updatedAt => integer()();
+
+  /// Last server revision this device knows for the row (0 = never synced). Phase 05.
+  IntColumn get serverVersion => integer().withDefault(const Constant(0))();
 
   @override
   Set<Column> get primaryKey => {id};
@@ -61,6 +68,9 @@ class Goals extends Table {
   IntColumn get createdAt => integer()();
   IntColumn get updatedAt => integer()();
 
+  /// Last server revision this device knows for the row (0 = never synced). Phase 05.
+  IntColumn get serverVersion => integer().withDefault(const Constant(0))();
+
   @override
   Set<Column> get primaryKey => {id};
 
@@ -87,13 +97,14 @@ class GoalMilestones extends Table {
   IntColumn get createdAt => integer()();
   IntColumn get updatedAt => integer()();
 
+  /// Last server revision this device knows for the row (0 = never synced). Phase 05.
+  IntColumn get serverVersion => integer().withDefault(const Constant(0))();
+
   @override
   Set<Column> get primaryKey => {id};
 
-  @override
-  List<Set<Column>> get uniqueKeys => [
-    {goalId, sortOrder},
-  ];
+  // Schema v2: (goal_id, sort_order) is no longer unique. Two devices may add milestones
+  // concurrently; display order is (sort_order, id). See docs/CONFLICT_RESOLUTION.md §3.
 
   @override
   List<String> get customConstraints => [
@@ -116,6 +127,9 @@ class Habits extends Table {
   IntColumn get createdAt => integer()();
   IntColumn get updatedAt => integer()();
 
+  /// Last server revision this device knows for the row (0 = never synced). Phase 05.
+  IntColumn get serverVersion => integer().withDefault(const Constant(0))();
+
   @override
   Set<Column> get primaryKey => {id};
 
@@ -137,6 +151,9 @@ class HabitRecords extends Table {
   TextColumn get status => text()();
   IntColumn get recordedAt => integer()();
 
+  /// Last server revision this device knows for the row (0 = never synced). Phase 05.
+  IntColumn get serverVersion => integer().withDefault(const Constant(0))();
+
   @override
   Set<Column> get primaryKey => {id};
 
@@ -152,21 +169,114 @@ class HabitRecords extends Table {
   ];
 }
 
-@DriftDatabase(tables: [Tasks, Goals, GoalMilestones, Habits, HabitRecords])
+// ---- Synchronization bookkeeping (schema v2, Phase 05; docs/SYNC_ARCHITECTURE.md) ---------
+
+/// Durable outbox: one row per local change waiting for the server.
+@DataClassName('OutboxRow')
+@TableIndex(name: 'ix_sync_outbox_entity', columns: {#entityType, #entityId})
+class SyncOutbox extends Table {
+  IntColumn get seq => integer().autoIncrement()();
+  TextColumn get operationId => text().unique()();
+  TextColumn get entityType => text()();
+  TextColumn get entityId => text()();
+  TextColumn get opType => text()();
+
+  /// Full entity snapshot (JSON) for upserts; null for deletes.
+  TextColumn get payload => text().nullable()();
+  IntColumn get baseVersion => integer()();
+  IntColumn get createdAt => integer()();
+  IntColumn get attemptCount => integer().withDefault(const Constant(0))();
+  IntColumn get nextRetryAt => integer().withDefault(const Constant(0))();
+
+  /// pending · conflict (needs the user) · failed (rejected or retries exhausted).
+  TextColumn get status => text().withDefault(const Constant('pending'))();
+  TextColumn get lastError => text().nullable()();
+
+  @override
+  List<String> get customConstraints => [
+    "CHECK (op_type IN ('upsert', 'delete'))",
+    "CHECK (status IN ('pending', 'conflict', 'failed'))",
+    "CHECK (entity_type IN ('task', 'goal', 'milestone', 'habit', 'habit_record'))",
+  ];
+}
+
+/// Workspace-level sync state (owner, cursor, last successful sync).
+@DataClassName('SyncMetaRow')
+class SyncMeta extends Table {
+  TextColumn get key => text()();
+  TextColumn get value => text()();
+
+  @override
+  Set<Column> get primaryKey => {key};
+}
+
+/// Operations the server did not accept, kept until the user decides.
+@DataClassName('SyncConflictRow')
+class SyncConflicts extends Table {
+  TextColumn get operationId => text()();
+  TextColumn get entityType => text()();
+  TextColumn get entityId => text()();
+
+  /// conflict · rejected · failed
+  TextColumn get kind => text()();
+  TextColumn get reason => text()();
+  TextColumn get localPayload => text().nullable()();
+  TextColumn get serverPayload => text().nullable()();
+  IntColumn get serverVersion => integer().nullable()();
+  BoolColumn get serverDeleted => boolean().withDefault(const Constant(false))();
+  IntColumn get createdAt => integer()();
+
+  @override
+  Set<Column> get primaryKey => {operationId};
+}
+
+/// Server versions of deleted entities, so re-creating the same id later (habit records)
+/// is sent with the right base version instead of being refused.
+@DataClassName('SyncTombstoneRow')
+class SyncTombstones extends Table {
+  TextColumn get entityType => text()();
+  TextColumn get entityId => text()();
+  IntColumn get version => integer()();
+
+  @override
+  Set<Column> get primaryKey => {entityType, entityId};
+}
+
+@DriftDatabase(
+  tables: [
+    Tasks,
+    Goals,
+    GoalMilestones,
+    Habits,
+    HabitRecords,
+    SyncOutbox,
+    SyncMeta,
+    SyncConflicts,
+    SyncTombstones,
+  ],
+)
 class AppDatabase extends _$AppDatabase {
   AppDatabase(super.executor);
 
   /// Opens the on-device database file `<name>.sqlite` in the app's private
   /// application-support directory. `lifepilot` is the original (guest) workspace;
   /// other names are workspaces from `WorkspaceRegistry`.
+  /// Names may contain one sub-directory (`accounts/…`, excluded from Android backups).
   factory AppDatabase.open({String name = 'lifepilot'}) => AppDatabase(
     driftDatabase(
       name: name,
-      native: const DriftNativeOptions(databaseDirectory: getApplicationSupportDirectory),
+      native: DriftNativeOptions(
+        databasePath: () async {
+          final dir = await getApplicationSupportDirectory();
+          final file = File('${dir.path}/$name.sqlite');
+          await file.parent.create(recursive: true);
+          return file.path;
+        },
+      ),
     ),
   );
 
-  static const currentSchemaVersion = 1;
+  static const currentSchemaVersion = 2;
 
   @override
   int get schemaVersion => currentSchemaVersion;
@@ -195,7 +305,35 @@ class AppDatabase extends _$AppDatabase {
   /// One schema step: `version → version + 1`.
   Future<void> _migrateFrom(Migrator m, int version) async {
     switch (version) {
-      // case 1: await m.addColumn(...); // the 1 → 2 step goes here
+      case 1:
+        // Phase 05 (sync). Additive: new columns default to 0 (never synced), new tables
+        // start empty; goal_milestones is rebuilt (rows copied) to drop the unique
+        // (goal_id, sort_order) key; habit record ids become deterministic per habit/day.
+        await m.addColumn(tasks, tasks.serverVersion);
+        await m.addColumn(goals, goals.serverVersion);
+        await m.addColumn(habits, habits.serverVersion);
+        await m.addColumn(habitRecords, habitRecords.serverVersion);
+        await m.alterTable(
+          TableMigration(goalMilestones, newColumns: [goalMilestones.serverVersion]),
+        );
+        await m.createTable(syncOutbox);
+        await m.createTable(syncMeta);
+        await m.createTable(syncConflicts);
+        await m.createTable(syncTombstones);
+        await m.createIndex(ixSyncOutboxEntity);
+        for (final r in await customSelect(
+          'SELECT id, habit_id, record_date FROM habit_records',
+        ).get()) {
+          final oldId = r.read<String>('id');
+          final newId = habitRecordId(r.read<String>('habit_id'), r.read<String>('record_date'));
+          if (newId != oldId) {
+            await customUpdate(
+              'UPDATE habit_records SET id = ? WHERE id = ?',
+              variables: [Variable.withString(newId), Variable.withString(oldId)],
+              updates: {habitRecords},
+            );
+          }
+        }
       default:
         throw StateError('No migration defined from schema version $version');
     }

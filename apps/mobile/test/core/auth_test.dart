@@ -162,24 +162,21 @@ void main() {
   });
 
   group('WorkspaceRegistry', () {
-    test('guest default, adopt and separate never reuse a file across accounts', () async {
+    test('every account gets its own file; guest data is never re-assigned', () async {
       final prefs = InMemoryPreferencesStore();
       final registry = WorkspaceRegistry(prefs);
       expect(registry.guestFile, 'lifepilot');
       expect(registry.accountFile('a'), isNull);
 
-      final adopted = await registry.adoptGuestWorkspace('a');
-      expect(adopted, 'lifepilot');
-      expect(registry.accountFile('a'), 'lifepilot');
-      expect(registry.guestFile, isNot('lifepilot'));
-
-      final separate = await registry.createAccountWorkspace('b');
-      expect(separate, startsWith('lifepilot_acct_'));
-      expect({
-        registry.accountFile('a'),
-        registry.accountFile('b'),
-        registry.guestFile,
-      }, hasLength(3));
+      final a = await registry.createAccountWorkspace('a');
+      final b = await registry.createAccountWorkspace('b');
+      // Account workspaces live in accounts/ (excluded from Android backups).
+      expect(a, startsWith('accounts/lifepilot_acct_'));
+      expect(registry.accountFile('a'), a);
+      expect({a, b, registry.guestFile}, hasLength(3));
+      expect(registry.guestFile, 'lifepilot');
+      await registry.forgetAccount('b');
+      expect(registry.accountFile('b'), isNull);
       // Only file names and opaque ids are stored: no tokens or emails.
       expect(prefs.values.values.join(' '), isNot(contains('@')));
     });

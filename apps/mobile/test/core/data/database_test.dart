@@ -177,7 +177,7 @@ void main() {
       expect(await db.select(db.habitRecords).get(), isEmpty);
     });
 
-    test('one record per habit and day; milestone order unique per goal', () async {
+    test('one record per habit and day; milestone order may repeat (schema v2)', () async {
       final db = testDatabase();
       await _insertHabit(db, 'h1');
       HabitRecordsCompanion record(String id) => HabitRecordsCompanion.insert(
@@ -199,8 +199,11 @@ void main() {
         createdAt: 1,
         updatedAt: 1,
       );
+      // Schema v2: two devices may add milestones with the same sort order concurrently;
+      // both are kept (display order is sort order, then id).
       await db.into(db.goalMilestones).insert(ms('a'));
-      await expectLater(db.into(db.goalMilestones).insert(ms('b')), throwsA(isA<Exception>()));
+      await db.into(db.goalMilestones).insert(ms('b'));
+      expect(await db.select(db.goalMilestones).get(), hasLength(2));
     });
   });
 

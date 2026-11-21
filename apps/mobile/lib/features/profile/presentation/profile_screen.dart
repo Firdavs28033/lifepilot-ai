@@ -13,6 +13,7 @@ import '../../../core/theme/app_spacing.dart';
 import '../../../core/ui/ui.dart';
 import '../../../l10n/generated/app_localizations.dart';
 import '../../account/account.dart';
+import '../../sync/sync.dart';
 
 String weekStartLabel(AppLocalizations l10n, WeekStartPreference p) => switch (p) {
   WeekStartPreference.locale => l10n.weekStartLocale,
@@ -169,6 +170,9 @@ class ProfileScreen extends ConsumerWidget {
           AppSpacing.gapXl,
           // ---- Account ----
           const AccountSection(),
+          AppSpacing.gapXl,
+          // ---- Sync ----
+          const SyncSection(),
           AppSpacing.gapXl,
           // ---- Appearance ----
           LifeSettingsGroup(

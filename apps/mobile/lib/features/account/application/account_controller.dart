@@ -76,6 +76,10 @@ class AccountController extends Notifier<AccountState> implements AccessTokenSou
   @override
   String? get accessToken => _accessToken;
 
+  /// The access token only if [userId] is still the signed-in account. The sync engine
+  /// uses this so its requests can never carry another account's credentials.
+  String? accessTokenFor(String userId) => state.user?.id == userId ? _accessToken : null;
+
   /// Re-validates a restored session (startup, or "retry" while offline).
   Future<void> resume() async {
     if (!state.isSignedIn) return;
@@ -151,19 +155,18 @@ class AccountController extends Notifier<AccountState> implements AccessTokenSou
     } else {
       await _workspaces.activate(await _registry.createAccountWorkspace(userId));
     }
+    await _workspaces.bindOwner(userId);
     state = state.copyWith(workspaceChoicePending: false);
   }
 
-  /// First sign-in with guest data on the device: [useGuestData] makes the current
-  /// local data this account's; otherwise the account starts empty and the guest
-  /// data stays for guest use. Nothing is uploaded either way.
-  Future<void> chooseWorkspace({required bool useGuestData}) async {
+  /// First sign-in with guest data on the device. The account always gets its own
+  /// workspace; guest data stays in guest mode. Importing it is a separate, explicit
+  /// step with its own consent screen (nothing is uploaded here).
+  Future<void> chooseWorkspace() async {
     final user = state.user;
     if (user == null) return;
-    final file = useGuestData
-        ? await _registry.adoptGuestWorkspace(user.id)
-        : await _registry.createAccountWorkspace(user.id);
-    await _workspaces.activate(file);
+    await _workspaces.activate(await _registry.createAccountWorkspace(user.id));
+    await _workspaces.bindOwner(user.id);
     state = state.copyWith(workspaceChoicePending: false);
   }
 
@@ -184,9 +187,30 @@ class AccountController extends Notifier<AccountState> implements AccessTokenSou
     await _endLocalSession();
   }
 
-  Future<void> deleteAccount(String? password) async {
+  /// Deletes the account on the server. With [removeLocalData] the account's workspace
+  /// file is deleted from this device too; otherwise it stays (not shown).
+  Future<void> deleteAccount(String? password, {bool removeLocalData = true}) async {
+    final userId = state.user?.id;
+    final file = userId == null ? null : _registry.accountFile(userId);
     await _api.deleteAccount(password);
     await _endLocalSession();
+    if (removeLocalData && userId != null && file != null) await _removeWorkspace(userId, file);
+  }
+
+  /// Signs out and deletes this account's data from this device (not from the server).
+  /// Guest data and other accounts' workspaces are untouched.
+  Future<void> removeLocalData() async {
+    final userId = state.user?.id;
+    if (userId == null) return;
+    final file = _registry.accountFile(userId);
+    await signOut();
+    if (file != null) await _removeWorkspace(userId, file);
+  }
+
+  Future<void> _removeWorkspace(String userId, String file) async {
+    if (file == _registry.guestFile || file == _workspaces.activeFile) return;
+    await _workspaces.deleteFile(file);
+    await _registry.forgetAccount(userId);
   }
 
   Future<void> _endLocalSession() async {

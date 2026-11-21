@@ -5,4 +5,6 @@
 <full-backup-content>
     <exclude domain="sharedpref" path="FlutterSecureStorage.xml" />
     <exclude domain="sharedpref" path="FlutterSecureKeyStorage.xml" />
+    <!-- Account workspaces (synchronized life data, Phase 05): never in device backups. -->
+    <exclude domain="file" path="accounts/" />
 </full-backup-content>

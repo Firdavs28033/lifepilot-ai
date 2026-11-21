@@ -58,6 +58,7 @@ TABLES = (
 
 def _settings():
     assert (make_url(DB_URL).database or "").endswith("_integration"), "refusing non-test DB"
+    assert REDIS_URL.rstrip("/").endswith("/15"), "integration Redis must use database 15"
     return make_settings(
         database_url=SecretStr(DB_URL),
         redis_url=SecretStr(REDIS_URL),
@@ -86,7 +87,7 @@ async def test_migrated_schema_matches_models(engine: AsyncEngine) -> None:
             lambda c: {col["name"]: col for col in inspect(c).get_columns("auth_sessions")}
         )
     assert set(TABLES) <= tables
-    assert version == "0001"
+    assert version == "0002"  # head: identity (0001) + life data and sync (0002)
     assert "TIMESTAMP" in str(column["expires_at"]["type"]).upper()
     assert column["expires_at"]["type"].timezone is True
 
@@ -148,6 +149,13 @@ async def test_redis_rate_limiter_counts_and_expires() -> None:
         await redis.aclose()
 
 
+async def _reset_rate_limits(redis) -> None:
+    """Rate-limit windows outlive a test run; each test starts with fresh counters.
+    Only ``rl:*`` keys in the dedicated integration Redis database are removed."""
+    async for key in redis.scan_iter(match="rl:*"):
+        await redis.delete(key)
+
+
 @pytest.fixture
 def api() -> Iterator[tuple[TestClient, CaptureEmailService]]:
     app = create_app(_settings())
@@ -157,6 +165,7 @@ def api() -> Iterator[tuple[TestClient, CaptureEmailService]]:
     app.state.identity_providers = {}
     with TestClient(app, raise_server_exceptions=False) as client:
         client.portal.call(_truncate, app.state.db_engine)  # type: ignore[union-attr]
+        client.portal.call(_reset_rate_limits, app.state.redis)  # type: ignore[union-attr]
         yield client, outbox
 
 

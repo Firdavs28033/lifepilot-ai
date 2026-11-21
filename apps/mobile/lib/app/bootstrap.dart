@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/data/app_database.dart';
 import '../core/data/workspace.dart';
+import '../core/sync/sync_store.dart';
 import '../features/goals/application/goals_controller.dart';
 import '../features/goals/data/goal_repository.dart';
 import '../features/goals/domain/goal.dart';
@@ -56,12 +57,6 @@ Future<WorkspaceSnapshot> loadWorkspace(String file, AppDatabase db) async {
   }
 }
 
-/// Opens the database file of a workspace (in-memory databases in tests).
-final databaseOpenerProvider = Provider<AppDatabase Function(String file)>(
-  (ref) =>
-      (file) => AppDatabase.open(name: file),
-);
-
 final initialWorkspaceProvider = Provider<WorkspaceSnapshot>(
   (ref) => throw UnimplementedError('initialWorkspaceProvider must be overridden'),
 );
@@ -87,6 +82,15 @@ class WorkspaceController extends Notifier<WorkspaceSnapshot> implements Workspa
     // Let dependents rebuild against the new database before closing the old one.
     await Future<void>.delayed(Duration.zero);
     await previous.db.close();
+  }
+
+  @override
+  Future<bool> bindOwner(String userId) => SyncStore(state.db).bindOwner(userId);
+
+  @override
+  Future<void> deleteFile(String file) async {
+    if (file == state.file) throw StateError('cannot delete the open workspace');
+    await ref.read(workspaceFileDeleterProvider)(file);
   }
 }
 

@@ -96,12 +96,19 @@ class ApiClient {
 
   /// Sends [method] with an optional JSON [body]; returns the decoded JSON object
   /// (empty for 204). Non-2xx responses throw [ApiException] with the error code.
-  Future<ApiResponse> sendJson(String method, String path, {Object? body}) async {
+  ///
+  /// [headers] are added to this request only (e.g. a bearer token bound to one account).
+  Future<ApiResponse> sendJson(
+    String method,
+    String path, {
+    Object? body,
+    Map<String, String>? headers,
+  }) async {
     try {
       final response = await _dio.request<Object?>(
         path,
         data: body,
-        options: Options(method: method, contentType: Headers.jsonContentType),
+        options: Options(method: method, contentType: Headers.jsonContentType, headers: headers),
       );
       final data = response.data;
       return ApiResponse(

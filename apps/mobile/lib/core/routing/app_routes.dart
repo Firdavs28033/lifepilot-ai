@@ -40,6 +40,11 @@ abstract final class AppRoutes {
   static const accountChangePassword = '/account/change-password';
   static const accountData = '/account/data';
 
+  // Sync (Phase 05)
+  static const syncConflicts = '/sync/conflicts';
+  static const syncImportGuest = '/sync/import-guest';
+  static const syncUploadDevice = '/sync/upload-device';
+
   static const notifications = '/notifications';
   static const systemStatus = '/system-status';
 

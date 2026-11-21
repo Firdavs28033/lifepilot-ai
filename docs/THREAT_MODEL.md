@@ -47,6 +47,14 @@ log access.
 | T20 | Cleartext traffic | Release builds keep Android's HTTPS-only default (cleartext only in the debug manifest); production config requires https base URL | Phase 01 tests + review |
 | T21 | Deletion without user intent | Password (or a sign-in in the last 5 min) required; session revocation | `test_delete_account_*` |
 | T22 | Cross-site use of the API | Bearer tokens (no cookies), so CSRF does not apply; CORS off by default, explicit allowlist only | config |
+| T23 | Cross-account read/write through sync (IDOR) | Token-derived `user_id` in every query; composite PK/FK | `test_cross_account_data_is_invisible_and_unchangeable`, PostgreSQL FK test |
+| T24 | Replayed or duplicated operations | `sync_operations` idempotency under the per-user lock | `test_push_is_idempotent`, `test_concurrent_duplicate_operation_applies_once` |
+| T25 | Stale device resurrects deleted data | Tombstones + base-version check; restore only with the tombstone version | `test_delete_propagates_and_stale_update_cannot_resurrect`, mobile scenario C |
+| T26 | Pending operations uploaded under another account (shared phone, account switch) | Workspace owner binding; tokens bound to one account; context checks | mobile scenario D, `logout or account switch during a request` |
+| T27 | Oversized / malformed sync payloads (DoS, injection) | Batch, body and field limits; strict schemas; per-operation rejection | `test_push_envelope_validation`, `test_push_body_size_limit` |
+| T28 | Skipped changes under concurrency (integrity) | Per-user revision lock; cursor = last committed revision | `test_pull_never_skips_changes_under_concurrent_writes` (PostgreSQL) |
+| T29 | Deleted account restored by a stale client | Cascading deletion; sessions gone → 401 | scenario E (API, PostgreSQL, mobile) |
+| T30 | Lost or rooted device exposes local workspaces | OS sandbox + device encryption only; backup exclusion; local removal | **Residual** (SQLCipher is a release blocker) |
 
 ## 4. Out of scope this phase
 
@@ -64,4 +72,6 @@ sync of life data, abuse detection beyond rate limits.
    (configuration-blocked).
 5. A rooted or compromised device can read secure storage; no attestation.
 6. Offline identity display cannot detect a server-side revocation until the next online call.
-7. Local workspace files are not encrypted at rest beyond OS/device encryption.
+7. Local workspace files are not encrypted at rest beyond OS/device encryption (release blocker).
+8. Tombstoned content stays on the server until the (unscheduled) 90-day purge runs.
+9. Background sync is not available; data syncs only while the app is in the foreground.

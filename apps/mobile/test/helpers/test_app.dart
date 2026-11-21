@@ -81,6 +81,7 @@ Future<InMemoryPreferencesStore> pumpLifeApp(
   List<Override> overrides = const [],
   AppDatabase? db,
   Future<void> Function(AppDatabase db)? seed,
+  String workspaceFile = 'lifepilot',
 }) async {
   tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1;
@@ -104,7 +105,7 @@ Future<InMemoryPreferencesStore> pumpLifeApp(
   });
   final data = (await tester.runAsync(() async {
     if (seed != null) await seed(database);
-    return localDataOverrides(database);
+    return localDataOverrides(database, file: workspaceFile);
   }))!;
   await tester.pumpWidget(
     ProviderScope(

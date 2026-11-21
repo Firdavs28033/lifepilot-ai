@@ -22,7 +22,7 @@ int _counter = 0;
 TokenGrant testGrant({AccountUser? user}) {
   _counter++;
   return TokenGrant(
-    accessToken: 'access-$_counter',
+    accessToken: '${(user ?? testUser()).id}:access-$_counter',
     expiresIn: 900,
     refreshToken: 'lprt_refresh-$_counter',
     sessionId: 'session-1',
@@ -179,6 +179,22 @@ class FakeWorkspaceSwitcher implements WorkspaceSwitcher {
     if (file != activeFile) hasData = false;
     activeFile = file;
   }
+
+  final Map<String, String> owners = {};
+  final List<String> deleted = [];
+
+  @override
+  Future<bool> bindOwner(String userId) async {
+    final current = owners[activeFile];
+    owners[activeFile] ??= userId;
+    return current == null || current == userId;
+  }
+
+  @override
+  Future<void> deleteFile(String file) async {
+    if (file == activeFile) throw StateError('open');
+    deleted.add(file);
+  }
 }
 
 /// File-backed databases in a temp directory, so a workspace survives being closed
@@ -197,10 +213,17 @@ class TestWorkspaceFiles {
   final List<AppDatabase> _opened = [];
 
   AppDatabase open(String file) {
-    final db = AppDatabase(NativeDatabase(File('${dir.path}/$file.sqlite')));
+    final path = File('${dir.path}/$file.sqlite');
+    path.parent.createSync(recursive: true);
+    final db = AppDatabase(NativeDatabase(path));
     _opened.add(db);
     return db;
   }
 
   bool exists(String file) => File('${dir.path}/$file.sqlite').existsSync();
+
+  Future<void> delete(String file) async {
+    final f = File('${dir.path}/$file.sqlite');
+    if (f.existsSync()) f.deleteSync();
+  }
 }

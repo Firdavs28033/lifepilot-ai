@@ -3,6 +3,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/data/app_database.dart';
 import '../../../core/data/db_codec.dart';
+import '../../../core/sync/sync_codec.dart';
+import '../../../core/sync/sync_store.dart';
 import '../domain/goal.dart';
 
 /// Goal storage contract (a goal is stored together with its milestones).
@@ -22,9 +24,10 @@ abstract interface class GoalRepository {
 }
 
 class DriftGoalRepository implements GoalRepository {
-  DriftGoalRepository(this._db);
+  DriftGoalRepository(this._db) : _sync = SyncStore(_db);
 
   final AppDatabase _db;
+  final SyncStore _sync;
 
   JoinedSelectStatement<HasResultSet, dynamic> _joined() =>
       _db.select(_db.goals).join([
@@ -32,6 +35,8 @@ class DriftGoalRepository implements GoalRepository {
       ])..orderBy([
         OrderingTerm.asc(_db.goals.createdAt),
         OrderingTerm.asc(_db.goalMilestones.sortOrder),
+        // Sort order may repeat after concurrent edits on two devices (schema v2).
+        OrderingTerm.asc(_db.goalMilestones.id),
       ]);
 
   @override
@@ -43,8 +48,18 @@ class DriftGoalRepository implements GoalRepository {
   @override
   Future<void> upsert(Goal goal) => _db.transaction(() async {
     final now = DateTime.now();
+    final goalBefore = (await SyncCodec.read(_db, SyncEntity.goal, goal.id)).data;
+    final stored = await (_db.select(
+      _db.goalMilestones,
+    )..where((m) => m.goalId.equals(goal.id))).get();
+    final milestonesBefore = {for (final m in stored) m.id: SyncCodec.milestone(m)};
+
     await _db.into(_db.goals).insertOnConflictUpdate(_goalCompanion(goal, now));
-    final keep = [for (final m in goal.milestones) m.id];
+    await _sync.recordUpsertIfChanged(SyncEntity.goal, goal.id, goalBefore);
+    final keep = {for (final m in goal.milestones) m.id};
+    for (final m in stored.where((m) => !keep.contains(m.id))) {
+      await _sync.recordDelete(SyncEntity.milestone, m.id, m.serverVersion);
+    }
     await (_db.delete(
       _db.goalMilestones,
     )..where((m) => m.goalId.equals(goal.id) & m.id.isNotIn(keep))).go();
@@ -52,11 +67,19 @@ class DriftGoalRepository implements GoalRepository {
       await _db
           .into(_db.goalMilestones)
           .insertOnConflictUpdate(_milestoneCompanion(goal.id, m, now));
+      await _sync.recordUpsertIfChanged(SyncEntity.milestone, m.id, milestonesBefore[m.id]);
     }
   });
 
   @override
   Future<void> delete(String id) => _db.transaction(() async {
+    final known = await SyncCodec.read(_db, SyncEntity.goal, id);
+    final children = await (_db.select(
+      _db.goalMilestones,
+    )..where((m) => m.goalId.equals(id))).get();
+    // The server tombstones synced milestones with the goal; unsent ones are dropped.
+    await _sync.dropChildren(SyncEntity.milestone, [for (final m in children) m.id]);
+    if (known.data != null) await _sync.recordDelete(SyncEntity.goal, id, known.version);
     await (_db.delete(_db.goals)..where((g) => g.id.equals(id))).go();
   });
 

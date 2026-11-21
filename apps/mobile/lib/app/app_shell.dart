@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../core/data/data_error.dart';
 import '../features/account/account.dart';
+import '../features/sync/sync.dart';
 import '../core/theme/app_spacing.dart';
 import '../core/ui/ui.dart';
 import '../l10n/generated/app_localizations.dart';
@@ -61,35 +62,37 @@ class AppShell extends StatelessWidget {
     final wide = MediaQuery.sizeOf(context).width >= AppBreakpoints.medium;
     final index = navigationShell.currentIndex;
 
-    return _DataErrorListener(
-      child: PopScope(
-        canPop: index == 0,
-        onPopInvokedWithResult: (didPop, _) {
-          if (!didPop && index != 0) _select(0);
-        },
-        child: Scaffold(
-          body: wide
-              ? Row(
-                  children: [
-                    SafeArea(
-                      right: false,
-                      child: LifeNavigationRail(
-                        destinations: items,
-                        selectedIndex: index,
-                        onSelected: _select,
+    return SyncLifecycleListener(
+      child: _DataErrorListener(
+        child: PopScope(
+          canPop: index == 0,
+          onPopInvokedWithResult: (didPop, _) {
+            if (!didPop && index != 0) _select(0);
+          },
+          child: Scaffold(
+            body: wide
+                ? Row(
+                    children: [
+                      SafeArea(
+                        right: false,
+                        child: LifeNavigationRail(
+                          destinations: items,
+                          selectedIndex: index,
+                          onSelected: _select,
+                        ),
                       ),
-                    ),
-                    Expanded(child: navigationShell),
-                  ],
-                )
-              : navigationShell,
-          bottomNavigationBar: wide
-              ? null
-              : LifeBottomNavigation(
-                  destinations: items,
-                  selectedIndex: index,
-                  onSelected: _select,
-                ),
+                      Expanded(child: navigationShell),
+                    ],
+                  )
+                : navigationShell,
+            bottomNavigationBar: wide
+                ? null
+                : LifeBottomNavigation(
+                    destinations: items,
+                    selectedIndex: index,
+                    onSelected: _select,
+                  ),
+          ),
         ),
       ),
     );
