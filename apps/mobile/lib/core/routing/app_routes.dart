@@ -28,6 +28,18 @@ abstract final class AppRoutes {
   static String habit(String id) => '/habits/$id';
   static String editHabit(String id) => '/habits/$id/edit';
 
+  // Account (identity). Personal data such as an email address never goes in a path or
+  // query string; it travels as navigation state (`extra`).
+  static const account = '/account';
+  static const accountSignIn = '/account/sign-in';
+  static const accountRegister = '/account/register';
+  static const accountVerifyEmail = '/account/verify-email';
+  static const accountForgotPassword = '/account/forgot-password';
+  static const accountResetPassword = '/account/reset-password';
+  static const accountSessions = '/account/sessions';
+  static const accountChangePassword = '/account/change-password';
+  static const accountData = '/account/data';
+
   static const notifications = '/notifications';
   static const systemStatus = '/system-status';
 

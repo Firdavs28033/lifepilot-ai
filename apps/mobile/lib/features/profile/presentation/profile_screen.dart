@@ -12,6 +12,7 @@ import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_spacing.dart';
 import '../../../core/ui/ui.dart';
 import '../../../l10n/generated/app_localizations.dart';
+import '../../account/account.dart';
 
 String weekStartLabel(AppLocalizations l10n, WeekStartPreference p) => switch (p) {
   WeekStartPreference.locale => l10n.weekStartLocale,
@@ -40,7 +41,20 @@ class ProfileScreen extends ConsumerWidget {
       inputKey: const Key('profile-name-input'),
       saveKey: const Key('profile-name-save'),
     );
-    if (result != null) ref.read(appPreferencesProvider.notifier).setDisplayName(result);
+    if (result == null) return;
+    if (!ref.read(accountControllerProvider).isSignedIn) {
+      ref.read(appPreferencesProvider.notifier).setDisplayName(result);
+      return;
+    }
+    // Signed in: the name belongs to the account profile on the server.
+    try {
+      final name = result.trim();
+      await ref
+          .read(accountControllerProvider.notifier)
+          .updateDisplayName(name.isEmpty ? null : name);
+    } on Object {
+      if (context.mounted) LifeSnackbar.show(context, l10n.accountErrorGeneric);
+    }
   }
 
   Future<void> _chooseLanguage(BuildContext context, WidgetRef ref, Locale? current) async {
@@ -91,7 +105,8 @@ class ProfileScreen extends ConsumerWidget {
     final version = ref.watch(appVersionProvider).valueOrNull ?? '—';
     final text = Theme.of(context).textTheme;
     final colors = LifeColors.of(context);
-    final name = prefs.displayName;
+    final account = ref.watch(accountControllerProvider).user;
+    final name = account != null ? account.displayName : prefs.displayName;
 
     void legal(String title) => showLifeNotAvailableSheet(
       context,
@@ -151,6 +166,9 @@ class ProfileScreen extends ConsumerWidget {
               ],
             ),
           ),
+          AppSpacing.gapXl,
+          // ---- Account ----
+          const AccountSection(),
           AppSpacing.gapXl,
           // ---- Appearance ----
           LifeSettingsGroup(

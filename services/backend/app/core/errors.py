@@ -118,7 +118,13 @@ def error_response(
 
 async def _app_error_handler(_: Request, exc: Exception) -> JSONResponse:
     assert isinstance(exc, AppError)  # noqa: S101 - registered only for AppError
-    return error_response(exc.status_code, exc.code, exc.message)
+    headers: dict[str, str] = {}
+    retry_after = getattr(exc, "retry_after", None)
+    if retry_after is not None:
+        headers["Retry-After"] = str(retry_after)
+    if exc.status_code == 401:
+        headers["WWW-Authenticate"] = "Bearer"
+    return error_response(exc.status_code, exc.code, exc.message, headers=headers or None)
 
 
 async def _http_exception_handler(_: Request, exc: Exception) -> JSONResponse:

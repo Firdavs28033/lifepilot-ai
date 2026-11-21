@@ -47,6 +47,41 @@ class Settings(BaseSettings):
 
     cors_origins: Annotated[list[str], NoDecode] = Field(default_factory=list)
 
+    # ---- Identity & security (Phase 04) ---------------------------------
+    # "kid1:secret1,kid2:secret2"; every secret >= 32 bytes. New tokens use the active kid.
+    jwt_signing_keys: SecretStr | None = None
+    jwt_active_kid: str | None = None
+    jwt_issuer: str = "lifepilot-api"
+    jwt_audience: str = "lifepilot-mobile"
+    access_token_ttl_seconds: int = Field(default=900, ge=60, le=3600)
+    refresh_session_ttl_days: int = Field(default=30, ge=1, le=180)
+    refresh_reuse_grace_seconds: int = Field(default=20, ge=0, le=120)
+    # Key for HMAC-hashing refresh tokens and one-time codes (>= 32 bytes).
+    token_hash_key: SecretStr | None = None
+    one_time_code_ttl_minutes: int = Field(default=30, ge=5, le=120)
+    one_time_code_max_attempts: int = Field(default=5, ge=1, le=10)
+    recent_auth_window_seconds: int = Field(default=300, ge=60, le=3600)
+
+    # Email: "capture" (dev/test only), "smtp", or "disabled".
+    email_transport: str = "capture"
+    email_from: str = "LifePilot AI <no-reply@lifepilot.local>"
+    email_capture_dir: str | None = None
+    smtp_host: str | None = None
+    smtp_port: int = 587
+    smtp_username: str | None = None
+    smtp_password: SecretStr | None = None
+    smtp_use_tls: bool = False  # implicit TLS (port 465)
+    smtp_use_starttls: bool = True
+
+    # Rate limiting: "redis" (deployments) or "memory" (tests / single process).
+    rate_limit_backend: str = "redis"
+    # Proxies whose X-Forwarded-For is trusted (exact IPs). Empty = trust no header.
+    trusted_proxies: Annotated[list[str], NoDecode] = Field(default_factory=list)
+
+    # External identity (configuration-blocked until set). Comma-separated client IDs.
+    google_client_ids: Annotated[list[str], NoDecode] = Field(default_factory=list)
+    apple_client_ids: Annotated[list[str], NoDecode] = Field(default_factory=list)
+
     @field_validator("log_level")
     @classmethod
     def _normalize_log_level(cls, value: str) -> str:
@@ -55,12 +90,66 @@ class Settings(BaseSettings):
             raise ValueError(f"invalid log level: {value}")
         return level
 
-    @field_validator("cors_origins", mode="before")
+    @field_validator(
+        "cors_origins", "trusted_proxies", "google_client_ids", "apple_client_ids", mode="before"
+    )
     @classmethod
     def _split_origins(cls, value: object) -> object:
         if isinstance(value, str):
             return [origin.strip() for origin in value.split(",") if origin.strip()]
         return value
+
+    @field_validator("email_transport")
+    @classmethod
+    def _check_email_transport(cls, value: str) -> str:
+        if value not in {"capture", "smtp", "disabled"}:
+            raise ValueError("email_transport must be capture, smtp or disabled")
+        return value
+
+    @field_validator("rate_limit_backend")
+    @classmethod
+    def _check_rate_limit_backend(cls, value: str) -> str:
+        if value not in {"redis", "memory"}:
+            raise ValueError("rate_limit_backend must be redis or memory")
+        return value
+
+    def signing_keys(self) -> dict[str, bytes]:
+        """Parsed JWT signing keys ({kid: secret})."""
+        if self.jwt_signing_keys is None:
+            return {}
+        keys: dict[str, bytes] = {}
+        for item in self.jwt_signing_keys.get_secret_value().split(","):
+            if not item.strip():
+                continue
+            kid, sep, secret = item.strip().partition(":")
+            if not sep:
+                raise ValueError("JWT_SIGNING_KEYS entries must be 'kid:secret'")
+            keys[kid.strip()] = secret.strip().encode()
+        return keys
+
+    def security_config_errors(self) -> list[str]:
+        """Problems that must stop the app from starting (checked in the lifespan)."""
+        errors: list[str] = []
+        try:
+            keys = self.signing_keys()
+        except ValueError as exc:
+            return [str(exc)]
+        if not keys:
+            errors.append("JWT_SIGNING_KEYS is required")
+        elif any(len(secret) < 32 for secret in keys.values()):
+            errors.append("every JWT signing secret must be at least 32 bytes")
+        if not self.jwt_active_kid or self.jwt_active_kid not in keys:
+            errors.append("JWT_ACTIVE_KID must name one of JWT_SIGNING_KEYS")
+        if self.token_hash_key is None or len(self.token_hash_key.get_secret_value()) < 32:
+            errors.append("TOKEN_HASH_KEY (>= 32 bytes) is required")
+        if self.is_production:
+            if self.email_transport == "capture":
+                errors.append("EMAIL_TRANSPORT=capture is not allowed in production")
+            if self.rate_limit_backend != "redis":
+                errors.append("RATE_LIMIT_BACKEND must be redis in production")
+        if self.email_transport == "smtp" and not self.smtp_host:
+            errors.append("SMTP_HOST is required when EMAIL_TRANSPORT=smtp")
+        return errors
 
     @property
     def is_production(self) -> bool:

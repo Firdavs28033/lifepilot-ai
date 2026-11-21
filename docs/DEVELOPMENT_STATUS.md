@@ -1,9 +1,100 @@
 # Development Status
 
-_Last updated: 2026-11-21 — Phase 03 (Offline-first persistence)_
+_Last updated: 2026-11-21 — Phase 04 (Identity & Security), implemented, not committed_
 
 Legend: **Implemented** (built, and verified where stated) · **Planned** · **Deferred** ·
 **Blocked** (cannot proceed or cannot be verified in the current environment).
+
+## Phase 04 summary — Identity, authentication & security
+
+Optional accounts on top of the guest-first app. Design: `AUTHENTICATION.md`; threats:
+`THREAT_MODEL.md`; controls: `SECURITY.md` §3; schema: `DATABASE_SCHEMA.md` §B; provider
+setup: `EXTERNAL_IDENTITY_SETUP.md`; decisions 28–37 in `ARCHITECTURE.md`.
+**Not committed** (awaiting approval). No phone was used in this phase.
+
+### Phase 04 status
+
+| Area | Status |
+|------|--------|
+| Register (generic 202), email verification codes, resend | Implemented + tested |
+| Login, 15-min JWT, refresh rotation, replay detection, 409 race window | Implemented + tested (SQLite unit tests + real PostgreSQL concurrency test) |
+| Logout, logout-all, sessions list/revoke (own only) | Implemented + tested |
+| Forgot / reset / change password with session revocation | Implemented + tested |
+| `GET`/`PATCH /users/me`, export (`lifepilot.account-export.v1`), delete account | Implemented + tested |
+| Rate limits (per IP / per account), trusted-proxy rule, no enumeration | Implemented + tested (in-memory and real Redis) |
+| Security audit events (no secrets), anonymised on deletion | Implemented + tested; 180-day purge **Planned** |
+| Email: capture (dev/test), SMTP, disabled | Capture implemented + tested; **SMTP Blocked: not tested with a real provider** |
+| Google / Apple sign-in | **Configuration-blocked**: verifier tested with local keys only; endpoint answers 503; app shows "Not available yet" |
+| Alembic revision 0001 (8 identity tables) | Implemented; upgrade, check and downgrade/upgrade verified on PostgreSQL 16 |
+| Mobile secure storage, auth interceptor, single-flight refresh, offline badge | Implemented + tested (store double; Keystore itself **not device-verified**) |
+| Mobile screens: welcome, sign in, register, verify, forgot, reset, sessions, change password, account data | Implemented + widget-tested (en; ru at 200% text on 320 dp) |
+| Per-account local workspaces + first-sign-in choice | Implemented + tested (file-backed SQLite in tests) |
+| Android backup exclusion of credentials | Implemented; present in merged debug manifest; **not device-verified** |
+| Local database encryption (SQLCipher) | **Deferred** (reviewed; OS sandbox + device encryption only) |
+
+### Phase 04 checks executed (2026-11-21, this session)
+
+| Check | Result |
+|-------|--------|
+| `ruff check .` / `ruff format --check .` (backend) | Pass / pass (41 files) |
+| `pytest` (backend unit/API, no services needed) | **109 passed**, 7 skipped (integration, by design) |
+| `pytest -m integration` against Docker PostgreSQL 16.6 + Redis 7.4 (`lifepilot_integration` DB, Redis db 15) | **7 passed** |
+| `alembic upgrade head` / `alembic check` / `downgrade base` + `upgrade head` (dev DB) | Pass / "No new upgrade operations detected" / pass |
+| Mutation checks (remove BOLA scope, nonce check, replay revocation) | Each made the relevant tests fail; code restored |
+| `docker compose config --quiet`; backend image rebuilt; `/health/ready` | Pass; database ok, redis ok |
+| Live smoke test on the rebuilt container: register 202 → login 200 → delete 204 → login 401 | Pass (test account removed) |
+| `.env.example` placeholders satisfy startup validation (CI compose job) | Pass (`security_config_errors() == []`) |
+| `dart format --output=none --set-exit-if-changed lib test` | Pass (0 changed) |
+| `flutter analyze` | No issues |
+| `flutter test` | **198 passed** (161 existing + 37 new) |
+| `flutter build apk --debug` | Built `app-debug.apk`; merged manifest contains `fullBackupContent` and `dataExtractionRules` |
+
+### Phase 04 bugs found and fixed during the phase
+
+- OpenAPI generation failed (class-based dependency with postponed annotations); replaced by a
+  factory dependency. Caught by the existing `/openapi.json` test.
+- `structlog` reserved keyword `event` collided with an audit log field (500 on register).
+- Provider "Not available yet" badge, offline "Retry" and session "Sign out" trailing widgets
+  overflowed `ListTile` at 200% text on 320 dp (Russian); moved to subtitles / icon buttons.
+
+### Phase 04 tests changed (behaviour changed by design)
+
+- `test_metadata_has_naming_convention_and_no_tables` → `…_and_only_identity_tables`: Phase 04
+  adds exactly the eight identity tables (asserted by name).
+- `test_api_docs_disabled_in_production`: production settings now must use a non-capture email
+  transport and the Redis limiter (startup validation), so the test sets them.
+- `conftest.make_settings` gains clearly fake test keys (`TEST_SIGNING_KEYS`,
+  `TEST_TOKEN_HASH_KEY`) and the in-memory limiter.
+
+### Phase 04 dependencies (pinned)
+
+Backend: `argon2-cffi==25.1.0`, `PyJWT[crypto]==2.15.1`, `cryptography==50.0.2`,
+`email-validator==2.4.0`, `tzdata==2025.2` (IANA zones on Windows/slim images);
+dev: `aiosqlite==0.22.1`. Mobile: `flutter_secure_storage: ^10.3.4`.
+
+### Phase 04 configuration
+
+New env vars (placeholders in `.env.example`, wired in `docker-compose.yml`):
+`JWT_SIGNING_KEYS`, `JWT_ACTIVE_KID`, `TOKEN_HASH_KEY` (required), `EMAIL_TRANSPORT`,
+`EMAIL_FROM`, `EMAIL_CAPTURE_DIR`, `SMTP_*`, `RATE_LIMIT_BACKEND`, `TRUSTED_PROXIES`,
+`GOOGLE_CLIENT_IDS`, `APPLE_CLIENT_IDS`. The local `.env` received generated secrets (not
+printed, git-ignored). Migrations run with `alembic upgrade head` (not automatic).
+
+### Phase 04 known issues & limitations
+
+1. SMTP delivery and Google/Apple sign-in are unverified (configuration-blocked).
+2. Codes in local development are only visible through the capture transport
+   (`EMAIL_CAPTURE_DIR`); the mobile app cannot receive real email locally.
+3. Audit-event retention purge (180 days) is not automated.
+4. An account's local workspace file stays on the device after sign-out/deletion (hidden);
+   local cleanup UI is planned.
+5. HS256 shared secret (single service); EdDSA planned when more services verify tokens.
+6. Restored sessions show "Offline" until the first successful refresh; a revocation done on
+   another device is noticed only on the next online call.
+7. Not device-tested: secure storage on the Galaxy S25 Ultra, backup exclusion, and the
+   account screens on a real phone (no device access was authorised for this phase).
+8. The debug APK targets `API_BASE_URL` from `--dart-define`; on a phone the backend must be
+   reachable (e.g. `adb reverse tcp:8000 tcp:8000`).
 
 ## Phase 03 summary — Offline-first data persistence
 

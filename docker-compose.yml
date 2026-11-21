@@ -26,6 +26,20 @@ services:
       CORS_ORIGINS: ${CORS_ORIGINS:-}
       DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:?POSTGRES_USER is required}:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}@postgres:5432/${POSTGRES_DB:?POSTGRES_DB is required}
       REDIS_URL: redis://:${REDIS_PASSWORD:?REDIS_PASSWORD is required}@redis:6379/0
+      # Phase 04 identity: secrets are required; the app refuses to start without them.
+      JWT_SIGNING_KEYS: ${JWT_SIGNING_KEYS:?JWT_SIGNING_KEYS is required}
+      JWT_ACTIVE_KID: ${JWT_ACTIVE_KID:?JWT_ACTIVE_KID is required}
+      TOKEN_HASH_KEY: ${TOKEN_HASH_KEY:?TOKEN_HASH_KEY is required}
+      EMAIL_TRANSPORT: ${EMAIL_TRANSPORT:-capture}
+      EMAIL_FROM: ${EMAIL_FROM:-LifePilot AI <no-reply@lifepilot.local>}
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_USERNAME: ${SMTP_USERNAME:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      RATE_LIMIT_BACKEND: ${RATE_LIMIT_BACKEND:-redis}
+      TRUSTED_PROXIES: ${TRUSTED_PROXIES:-}
+      GOOGLE_CLIENT_IDS: ${GOOGLE_CLIENT_IDS:-}
+      APPLE_CLIENT_IDS: ${APPLE_CLIENT_IDS:-}
     ports:
       - "127.0.0.1:${BACKEND_HOST_PORT:-8000}:8000"
     depends_on:

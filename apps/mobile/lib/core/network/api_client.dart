@@ -43,15 +43,19 @@ class ApiException implements Exception {
   String toString() => 'ApiException($kind, status: $statusCode, code: $code)';
 }
 
-/// Thin wrapper around Dio. Future concerns (auth headers, token refresh,
-/// retries) are added here as interceptors, not in features.
+/// Thin wrapper around Dio. Cross-cutting concerns (auth headers, token refresh)
+/// are interceptors (see `core/auth/auth_interceptor.dart`), not feature code.
 ///
 /// Privacy: no logging interceptor is installed; request/response bodies
-/// may contain personal data and must never be logged.
+/// may contain personal data and must never be logged. Tokens travel only in
+/// headers and JSON bodies, never in URLs.
 class ApiClient {
   ApiClient(this._dio);
 
-  factory ApiClient.fromEnvironment(AppEnvironment env) {
+  factory ApiClient.fromEnvironment(
+    AppEnvironment env, {
+    List<Interceptor> interceptors = const [],
+  }) {
     final dio = Dio(
       BaseOptions(
         baseUrl: env.apiBaseUrl.toString(),
@@ -61,6 +65,7 @@ class ApiClient {
         headers: const {'Accept': 'application/json'},
       ),
     );
+    dio.interceptors.addAll(interceptors);
     return ApiClient(dio);
   }
 
@@ -88,6 +93,28 @@ class ApiClient {
       throw ApiException.fromDio(error);
     }
   }
+
+  /// Sends [method] with an optional JSON [body]; returns the decoded JSON object
+  /// (empty for 204). Non-2xx responses throw [ApiException] with the error code.
+  Future<ApiResponse> sendJson(String method, String path, {Object? body}) async {
+    try {
+      final response = await _dio.request<Object?>(
+        path,
+        data: body,
+        options: Options(method: method, contentType: Headers.jsonContentType),
+      );
+      final data = response.data;
+      return ApiResponse(
+        statusCode: response.statusCode ?? 0,
+        data: data is Map<String, dynamic> ? data : const {},
+      );
+    } on DioException catch (error) {
+      throw ApiException.fromDio(error);
+    }
+  }
+
+  /// Re-sends a request unchanged (used by interceptors after a token refresh).
+  Future<Response<Object?>> retry(RequestOptions options) => _dio.fetch<Object?>(options);
 
   void close() => _dio.close(force: true);
 }

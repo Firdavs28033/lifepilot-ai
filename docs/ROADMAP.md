@@ -13,7 +13,7 @@ Phase 02 (Identity & Security) and later phases moved down by one._
 | 01 | Project Foundation | Monorepo, FastAPI + Flutter foundations, health/info, themes, l10n, Docker, CI, docs | **Complete** (2026-11-21) |
 | 02 | Premium UI/UX & Mobile Foundation (+ 02.1 refinement, 02.2 branding) | Design system, components, navigation, all screens, app icon, splash | **Implemented** (pending acceptance) |
 | 03 | Offline-First Persistence | SQLite/Drift local database for tasks, goals, milestones, habits and records; migrations; offline operation; sync-ready ids | **In progress** |
-| 04 | Identity & Security | User model, registration/login, Argon2id, short-lived access + rotating refresh tokens, secure mobile token storage, rate limiting, sessions, account deletion skeleton, local DB encryption review | Planned |
+| 04 | Identity & Security | Guest-first accounts: registration, email verification codes, login, Argon2id, 15-min JWT + rotating refresh tokens with replay detection, sessions, password change/reset, rate limiting, account export + deletion, Google/Apple (configuration-blocked), secure mobile storage, per-account local workspaces | Implemented — awaiting acceptance (not committed); SMTP and Google/Apple unverified; local DB encryption deferred |
 | 05 | Sync & Planning APIs | Backend task/goal/habit APIs and two-way sync of the local database | Planned |
 | 06 | Journal & Focus | Activity journal (verified vs user-reported), focus timer | Planned |
 | 07 | Analytics | Deterministic life analytics, life balance | Planned |

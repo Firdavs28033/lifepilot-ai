@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../core/preferences/app_preferences.dart';
 import '../core/routing/app_routes.dart';
+import '../features/account/account.dart';
 import '../features/coach/presentation/coach_screen.dart';
 import '../features/foundation/presentation/foundation_screen.dart';
 import '../features/goals/presentation/goal_detail_screen.dart';
@@ -25,6 +26,13 @@ import 'app_shell.dart';
 export '../core/routing/app_routes.dart';
 
 final _rootKey = GlobalKey<NavigatorState>(debugLabel: 'root');
+
+const _signedInOnly = {
+  AppRoutes.accountVerifyEmail,
+  AppRoutes.accountSessions,
+  AppRoutes.accountChangePassword,
+  AppRoutes.accountData,
+};
 
 final routerProvider = Provider<GoRouter>((ref) {
   // Re-evaluates the redirect when onboarding completes.
@@ -48,6 +56,10 @@ final routerProvider = Provider<GoRouter>((ref) {
       if (!onboarded.value && !atOnboarding) return AppRoutes.onboarding;
       if (onboarded.value && atOnboarding) return AppRoutes.today;
       if (state.matchedLocation == '/') return AppRoutes.today;
+      if (_signedInOnly.contains(state.matchedLocation) &&
+          !ref.read(accountControllerProvider).isSignedIn) {
+        return AppRoutes.account;
+      }
       return null;
     },
     routes: [
@@ -104,6 +116,26 @@ final routerProvider = Provider<GoRouter>((ref) {
           ),
         ],
       ),
+      GoRoute(path: AppRoutes.account, builder: (_, _) => const AccountWelcomeScreen()),
+      GoRoute(path: AppRoutes.accountSignIn, builder: (_, _) => const SignInScreen()),
+      GoRoute(path: AppRoutes.accountRegister, builder: (_, _) => const RegisterScreen()),
+      GoRoute(path: AppRoutes.accountVerifyEmail, builder: (_, _) => const VerifyEmailScreen()),
+      GoRoute(
+        path: AppRoutes.accountForgotPassword,
+        builder: (_, _) => const ForgotPasswordScreen(),
+      ),
+      GoRoute(
+        path: AppRoutes.accountResetPassword,
+        // Only reachable from the forgot-password form, which supplies the email.
+        redirect: (_, state) => state.extra is String ? null : AppRoutes.accountForgotPassword,
+        builder: (_, state) => ResetPasswordScreen(email: state.extra! as String),
+      ),
+      GoRoute(path: AppRoutes.accountSessions, builder: (_, _) => const SessionsScreen()),
+      GoRoute(
+        path: AppRoutes.accountChangePassword,
+        builder: (_, _) => const ChangePasswordScreen(),
+      ),
+      GoRoute(path: AppRoutes.accountData, builder: (_, _) => const AccountDataScreen()),
       GoRoute(path: AppRoutes.notifications, builder: (_, _) => const NotificationsScreen()),
       GoRoute(path: AppRoutes.systemStatus, builder: (_, _) => const FoundationScreen()),
     ],

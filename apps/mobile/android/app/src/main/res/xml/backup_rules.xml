@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android 11 and lower (auto backup). Credentials never leave the device: the
+     flutter_secure_storage files (refresh token, cached identity) are excluded, so a
+     restored device always starts signed out. See docs/AUTHENTICATION.md. -->
+<full-backup-content>
+    <exclude domain="sharedpref" path="FlutterSecureStorage.xml" />
+    <exclude domain="sharedpref" path="FlutterSecureKeyStorage.xml" />
+</full-backup-content>

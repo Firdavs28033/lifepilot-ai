@@ -18,6 +18,13 @@ class LifeTextField extends StatelessWidget {
     this.autofocus = false,
     this.onChanged,
     this.keyboardType,
+    this.obscureText = false,
+    this.autofillHints,
+    this.autocorrect = true,
+    this.textCapitalization = TextCapitalization.sentences,
+    this.onSubmitted,
+    this.suffix,
+    this.errorText,
   });
 
   final String label;
@@ -31,13 +38,27 @@ class LifeTextField extends StatelessWidget {
   final ValueChanged<String>? onChanged;
   final TextInputType? keyboardType;
 
+  /// Passwords: hidden, no suggestions, no autocorrect, never multi-line.
+  final bool obscureText;
+  final Iterable<String>? autofillHints;
+  final bool autocorrect;
+  final TextCapitalization textCapitalization;
+  final ValueChanged<String>? onSubmitted;
+  final Widget? suffix;
+  final String? errorText;
+
   @override
   Widget build(BuildContext context) {
     return TextFormField(
       controller: controller,
       validator: validator,
-      maxLines: maxLines,
+      maxLines: obscureText ? 1 : maxLines,
       minLines: 1,
+      obscureText: obscureText,
+      enableSuggestions: !obscureText && autocorrect,
+      autocorrect: !obscureText && autocorrect,
+      autofillHints: autofillHints,
+      onFieldSubmitted: onSubmitted,
       maxLength: maxLength,
       maxLengthEnforcement: MaxLengthEnforcement.enforced,
       autofocus: autofocus,
@@ -45,10 +66,12 @@ class LifeTextField extends StatelessWidget {
       keyboardType: keyboardType ?? (maxLines > 1 ? TextInputType.multiline : TextInputType.text),
       textInputAction:
           textInputAction ?? (maxLines > 1 ? TextInputAction.newline : TextInputAction.next),
-      textCapitalization: TextCapitalization.sentences,
+      textCapitalization: obscureText ? TextCapitalization.none : textCapitalization,
       decoration: InputDecoration(
         labelText: label,
         hintText: hint,
+        errorText: errorText,
+        suffixIcon: suffix,
         floatingLabelBehavior: FloatingLabelBehavior.always,
         counterText: maxLength == null ? null : '',
       ),

@@ -41,7 +41,18 @@ async def test_ping_redis_fails_fast_when_unreachable() -> None:
         await client.aclose()
 
 
-def test_metadata_has_naming_convention_and_no_tables() -> None:
+def test_metadata_has_naming_convention_and_only_identity_tables() -> None:
+    import app.modules.identity.models  # noqa: F401 - registers the Phase 04 tables
+
     assert Base.metadata.naming_convention["pk"] == "pk_%(table_name)s"
-    # Phase 01 must not define user or domain models.
-    assert Base.metadata.tables == {}
+    # Phase 04 adds identity tables only; life data (tasks, goals, habits) stays on device.
+    assert set(Base.metadata.tables) == {
+        "users",
+        "user_profiles",
+        "auth_sessions",
+        "auth_refresh_token_history",
+        "external_identities",
+        "email_verification_tokens",
+        "password_reset_tokens",
+        "security_audit_events",
+    }

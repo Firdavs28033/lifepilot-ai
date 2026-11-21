@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../core/data/data_error.dart';
+import '../features/account/account.dart';
 import '../core/theme/app_spacing.dart';
 import '../core/ui/ui.dart';
 import '../l10n/generated/app_localizations.dart';
@@ -114,10 +115,28 @@ class _DataErrorListenerState extends ConsumerState<_DataErrorListener> {
         if (mounted) LifeSnackbar.show(context, AppLocalizations.of(context).dataLoadFailed);
       });
     }
+    // A session restored before the choice was made asks again.
+    if (ref.read(accountControllerProvider).workspaceChoicePending) _askWorkspace();
   }
+
+  var _asking = false;
+
+  /// After the frame, so the sign-in screen has navigated away first.
+  void _askWorkspace() => WidgetsBinding.instance.addPostFrameCallback((_) async {
+    if (!mounted || _asking || !ref.read(accountControllerProvider).workspaceChoicePending) return;
+    _asking = true;
+    try {
+      await showWorkspaceChoice(context, ref);
+    } finally {
+      _asking = false;
+    }
+  });
 
   @override
   Widget build(BuildContext context) {
+    ref.listen(accountControllerProvider.select((s) => s.workspaceChoicePending), (_, pending) {
+      if (pending) _askWorkspace();
+    });
     ref.listen(dataErrorProvider, (_, error) {
       if (error == null) return;
       final l10n = AppLocalizations.of(context);

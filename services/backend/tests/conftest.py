@@ -19,6 +19,10 @@ from app.main import create_app
 
 ReadinessCheck = Callable[[], Awaitable[None]]
 
+# Obviously fake, test-only key material (>= 32 bytes each). Never used outside tests.
+TEST_SIGNING_KEYS = "test-k1:" + "t" * 48 + ",test-k0:" + "o" * 48
+TEST_TOKEN_HASH_KEY = "h" * 48
+
 
 async def ok_check() -> None:
     return None
@@ -36,6 +40,11 @@ def make_settings(**overrides: object) -> Settings:
         "database_url": SecretStr("postgresql+asyncpg://u:p@127.0.0.1:1/test"),
         "redis_url": SecretStr("redis://127.0.0.1:1/0"),
         "readiness_timeout_seconds": 0.5,
+        "jwt_signing_keys": SecretStr(TEST_SIGNING_KEYS),
+        "jwt_active_kid": "test-k1",
+        "token_hash_key": SecretStr(TEST_TOKEN_HASH_KEY),
+        "email_transport": "capture",
+        "rate_limit_backend": "memory",
     }
     values.update(overrides)
     return Settings(_env_file=None, **values)  # type: ignore[arg-type]

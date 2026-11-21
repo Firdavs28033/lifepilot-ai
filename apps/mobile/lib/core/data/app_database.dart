@@ -156,11 +156,12 @@ class HabitRecords extends Table {
 class AppDatabase extends _$AppDatabase {
   AppDatabase(super.executor);
 
-  /// Opens the on-device database file `lifepilot.sqlite` in the app's private
-  /// application-support directory.
-  factory AppDatabase.open() => AppDatabase(
+  /// Opens the on-device database file `<name>.sqlite` in the app's private
+  /// application-support directory. `lifepilot` is the original (guest) workspace;
+  /// other names are workspaces from `WorkspaceRegistry`.
+  factory AppDatabase.open({String name = 'lifepilot'}) => AppDatabase(
     driftDatabase(
-      name: 'lifepilot',
+      name: name,
       native: const DriftNativeOptions(databaseDirectory: getApplicationSupportDirectory),
     ),
   );

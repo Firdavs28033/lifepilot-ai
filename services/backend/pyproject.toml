@@ -25,11 +25,12 @@ select = [
 ignore = []
 
 [tool.ruff.lint.per-file-ignores]
-"tests/**" = ["S101"]  # assert is the point of tests
+"tests/**" = ["S101", "S105", "S106"]  # asserts; obviously fake test passwords/keys
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
 addopts = "-ra --strict-markers"
+markers = ["integration: needs real PostgreSQL and Redis (see tests/integration)"]
 filterwarnings = ["error::DeprecationWarning:app.*"]

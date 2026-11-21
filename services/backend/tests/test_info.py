@@ -25,7 +25,11 @@ def test_api_docs_enabled_outside_production(client) -> None:
 
 
 def test_api_docs_disabled_in_production() -> None:
-    _, client = build_client(make_settings(app_env=Environment.PRODUCTION))
+    _, client = build_client(
+        make_settings(
+            app_env=Environment.PRODUCTION, email_transport="disabled", rate_limit_backend="redis"
+        )
+    )
     with client:
         assert client.get("/docs").status_code == 404
         assert client.get("/openapi.json").status_code == 404

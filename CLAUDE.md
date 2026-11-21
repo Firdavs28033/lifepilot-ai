@@ -71,6 +71,12 @@ docker-compose.yml      Local development stack only
   `dart run build_runner build`, `dart format .`, `dart run drift_dev make-migrations`, and
   add a migration test. Never drop or reset user data; never seed demo data into the
   user's database.
+- Identity (Phase 04): accounts are optional; guest mode must keep working offline. Tokens
+  only via `SessionStore` (refresh token, secure storage) and memory (access token); never in
+  SharedPreferences, SQLite, logs or URLs. Authenticated calls go through `accountApiProvider`
+  (`AuthInterceptor`). Network errors never sign the user out.
+- Local workspaces: one SQLite file per account plus the guest file (`WorkspaceRegistry`,
+  `WorkspaceController`). Never move, merge, upload or delete workspace files implicitly.
 - AI: only through `AiCoachService`; Phase 02 binding is `UnavailableAiCoachService`.
   Never simulate AI answers. Never show fabricated data or un-documented scores.
 - Motion: durations via `AppMotion.duration(context, …)` (honors reduced motion).
@@ -110,7 +116,13 @@ LifePilot handles highly personal data. Treat every change as security-relevant.
   connection strings or personal data. Log exception *types*, not messages.
 - Health/info endpoints return minimal data — no hosts, versions of infra, or errors.
 - Database and Redis are never publicly exposed; host ports bind to `127.0.0.1` only.
-- Every user-owned row will carry `user_id`; every query must be scoped by it.
+- Every user-owned row carries `user_id`; every query is scoped by it. The caller's identity
+  comes only from `current_principal` (`app/api/deps.py`), never from request bodies.
+- Auth secrets: `JWT_SIGNING_KEYS`, `JWT_ACTIVE_KID`, `TOKEN_HASH_KEY` (env only; the app
+  refuses to start without them). Store refresh tokens and one-time codes only as keyed
+  hashes; never log tokens, codes, passwords or email addresses.
+- Do not report SMTP delivery or Google/Apple sign-in as working until verified with real
+  provider configuration (see `docs/EXTERNAL_IDENTITY_SETUP.md`).
 - Future: account deletion + data export are mandatory capabilities; integrations
   require explicit consent; no hidden monitoring.
 - No personal data is sent to any AI provider without explicit user permission and a

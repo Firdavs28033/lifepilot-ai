@@ -1,0 +1,235 @@
+import 'dart:async';
+
+import 'package:flutter/foundation.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../../core/auth/auth_interceptor.dart';
+import '../../../core/auth/session_store.dart';
+import '../../../core/config/app_environment.dart';
+import '../../../core/data/workspace.dart';
+import '../../../core/network/api_client.dart';
+import '../data/account_api.dart';
+import '../domain/account.dart';
+
+/// Builds the API with a public client and an authenticated client whose
+/// interceptor reads tokens from [accountControllerProvider] at request time.
+final accountApiProvider = Provider<AccountApi>((ref) {
+  final env = ref.watch(appEnvironmentProvider);
+  final public = ApiClient.fromEnvironment(env);
+  late final ApiClient authed;
+  final tokens = _LazyTokenSource(ref);
+  authed = ApiClient.fromEnvironment(
+    env,
+    interceptors: [AuthInterceptor(tokens, (options) => authed.retry(options))],
+  );
+  ref.onDispose(() {
+    public.close();
+    authed.close();
+  });
+  return AccountApi(public, authed);
+});
+
+class _LazyTokenSource implements AccessTokenSource {
+  _LazyTokenSource(this._ref);
+
+  final Ref _ref;
+
+  AccountController get _controller => _ref.read(accountControllerProvider.notifier);
+
+  @override
+  String? get accessToken => _controller.accessToken;
+
+  @override
+  Future<String?> refreshAccessToken() => _controller.refreshAccessToken();
+}
+
+/// Session state machine: guest ⇄ signed in (online or offline).
+///
+/// * Guest mode is the default and never requires the network.
+/// * Network failures never sign the user out or touch local data; only a server
+///   answer that the session is invalid (401) ends it.
+/// * The access token lives in memory only; the refresh token in [SessionStore].
+class AccountController extends Notifier<AccountState> implements AccessTokenSource {
+  String? _accessToken;
+  String? _refreshToken;
+  Future<String?>? _refreshing;
+
+  AccountApi get _api => ref.read(accountApiProvider);
+  SessionStore get _store => ref.read(sessionStoreProvider);
+  WorkspaceRegistry get _registry => ref.read(workspaceRegistryProvider);
+  WorkspaceSwitcher get _workspaces => ref.read(workspaceSwitcherProvider);
+
+  @override
+  AccountState build() {
+    final restored = ref.read(restoredSessionProvider);
+    if (restored == null) return const AccountState.guest();
+    _refreshToken = restored.refreshToken;
+    // Shown immediately (offline-capable); confirmed with the server in the background.
+    Future.microtask(resume);
+    return AccountState.signedIn(
+      AccountUser.fromCache(restored.identity),
+      offline: true,
+      workspaceChoicePending: _registry.accountFile(restored.identity.userId) == null,
+    );
+  }
+
+  @override
+  String? get accessToken => _accessToken;
+
+  /// Re-validates a restored session (startup, or "retry" while offline).
+  Future<void> resume() async {
+    if (!state.isSignedIn) return;
+    await refreshAccessToken();
+  }
+
+  /// Single-flight: concurrent callers share one refresh request.
+  @override
+  Future<String?> refreshAccessToken() =>
+      _refreshing ??= _refresh().whenComplete(() => _refreshing = null);
+
+  Future<String?> _refresh() async {
+    final token = _refreshToken;
+    if (token == null) return null;
+    try {
+      final grant = await _api.refresh(token);
+      await _accept(grant);
+      return grant.accessToken;
+    } on ApiException catch (error) {
+      if (error.statusCode == 401) {
+        // Revoked, expired or replayed: the server ended this session.
+        await _endLocalSession();
+      } else if (state.isSignedIn) {
+        state = state.copyWith(offline: true);
+      }
+      return null;
+    }
+  }
+
+  Future<void> _accept(TokenGrant grant) async {
+    _accessToken = grant.accessToken;
+    _refreshToken = grant.refreshToken;
+    await _store.write(
+      StoredSession(refreshToken: grant.refreshToken, identity: grant.user.toCache()),
+    );
+    state = state.isSignedIn
+        ? state.copyWith(user: grant.user, offline: false)
+        : AccountState.signedIn(grant.user);
+  }
+
+  // ---- sign in / up ----------------------------------------------------------------
+
+  Future<void> signIn(String email, String password) async {
+    final grant = await _api.login(email.trim(), password);
+    await _accept(grant);
+    await _settleWorkspace(grant.user.id);
+  }
+
+  /// Registers, then signs in (the server answers registration generically, so a
+  /// failed sign-in afterwards means the address already had an account).
+  Future<void> register({
+    required String email,
+    required String password,
+    String? displayName,
+    String? preferredLanguage,
+  }) async {
+    await _api.register(
+      email: email.trim(),
+      password: password,
+      displayName: displayName,
+      preferredLanguage: preferredLanguage,
+    );
+    await signIn(email, password);
+  }
+
+  Future<void> _settleWorkspace(String userId) async {
+    final file = _registry.accountFile(userId);
+    if (file != null) {
+      await _workspaces.activate(file);
+    } else if (_workspaces.activeFile == _registry.guestFile && _workspaces.activeHasData) {
+      state = state.copyWith(workspaceChoicePending: true);
+      return;
+    } else {
+      await _workspaces.activate(await _registry.createAccountWorkspace(userId));
+    }
+    state = state.copyWith(workspaceChoicePending: false);
+  }
+
+  /// First sign-in with guest data on the device: [useGuestData] makes the current
+  /// local data this account's; otherwise the account starts empty and the guest
+  /// data stays for guest use. Nothing is uploaded either way.
+  Future<void> chooseWorkspace({required bool useGuestData}) async {
+    final user = state.user;
+    if (user == null) return;
+    final file = useGuestData
+        ? await _registry.adoptGuestWorkspace(user.id)
+        : await _registry.createAccountWorkspace(user.id);
+    await _workspaces.activate(file);
+    state = state.copyWith(workspaceChoicePending: false);
+  }
+
+  // ---- sign out / delete ------------------------------------------------------------
+
+  /// Revokes the session on the server when reachable; always signs out locally.
+  Future<void> signOut() async {
+    try {
+      if (_accessToken != null) await _api.logout().timeout(const Duration(seconds: 5));
+    } on Object catch (error) {
+      debugPrint('LifePilot logout request failed: ${error.runtimeType}');
+    }
+    await _endLocalSession();
+  }
+
+  Future<void> signOutEverywhere() async {
+    await _api.logoutAll();
+    await _endLocalSession();
+  }
+
+  Future<void> deleteAccount(String? password) async {
+    await _api.deleteAccount(password);
+    await _endLocalSession();
+  }
+
+  Future<void> _endLocalSession() async {
+    _accessToken = null;
+    _refreshToken = null;
+    await _store.clear();
+    state = const AccountState.guest();
+    // The next person on this phone sees guest data, never this account's.
+    await _workspaces.activate(_registry.guestFile);
+  }
+
+  // ---- account actions ----------------------------------------------------------------
+
+  Future<void> verifyEmail(String code) async {
+    final user = state.user;
+    if (user == null) return;
+    await _api.verifyEmail(user.email, code);
+    await _reloadUser();
+  }
+
+  Future<void> resendVerification() async {
+    final user = state.user;
+    if (user != null) await _api.resendVerification(user.email);
+  }
+
+  Future<void> updateDisplayName(String? name) async {
+    final user = await _api.updateMe({'display_name': name});
+    await _setUser(user);
+  }
+
+  Future<void> changePassword(String current, String next) => _api.changePassword(current, next);
+
+  Future<void> _reloadUser() async => _setUser(await _api.me());
+
+  Future<void> _setUser(AccountUser user) async {
+    final token = _refreshToken;
+    if (token != null) {
+      await _store.write(StoredSession(refreshToken: token, identity: user.toCache()));
+    }
+    state = state.copyWith(user: user, offline: false);
+  }
+}
+
+final accountControllerProvider = NotifierProvider<AccountController, AccountState>(
+  AccountController.new,
+);

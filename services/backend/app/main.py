@@ -13,9 +13,13 @@ from app.api import v1 as api_v1
 from app.core.config import Settings, get_settings
 from app.core.errors import ErrorResponse, register_exception_handlers
 from app.core.logging import configure_logging, get_logger
+from app.core.rate_limit import InMemoryRateLimiter, RedisRateLimiter
 from app.core.request_context import RequestContextMiddleware
+from app.core.security import AccessTokenService
 from app.infrastructure.cache import create_redis, ping_redis
 from app.infrastructure.database import create_engine, create_session_factory, ping_database
+from app.infrastructure.email import create_email_service
+from app.modules.identity.external import build_identity_providers
 
 logger = get_logger(__name__)
 
@@ -26,6 +30,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+        # Fail fast on missing/weak secrets; messages name settings, never values.
+        problems = settings.security_config_errors()
+        if problems:
+            raise RuntimeError("invalid security configuration: " + "; ".join(problems))
         timeout = settings.readiness_timeout_seconds
         engine = create_engine(settings.database_url.get_secret_value(), connect_timeout=timeout)
         redis = create_redis(settings.redis_url.get_secret_value(), timeout=timeout)
@@ -40,6 +48,17 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 "database": lambda: ping_database(engine),
                 "redis": lambda: ping_redis(redis),
             }
+        app.state.token_service = AccessTokenService(settings)
+        app.state.rate_limiter = (
+            RedisRateLimiter(redis)
+            if settings.rate_limit_backend == "redis"
+            else InMemoryRateLimiter()
+        )
+        # Tests may pre-populate these with fakes (capture outbox, local-key providers).
+        if getattr(app.state, "email_service", None) is None:
+            app.state.email_service = create_email_service(settings)
+        if getattr(app.state, "identity_providers", None) is None:
+            app.state.identity_providers = build_identity_providers(settings)
 
         logger.info("startup", env=settings.app_env.value, version=settings.app_version)
         try:

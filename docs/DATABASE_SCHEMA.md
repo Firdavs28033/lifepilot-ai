@@ -103,6 +103,15 @@ Index: `ix_goals_status (status)`.
 A day **without** a record is "not recorded"; it is never stored as missed. Clearing a mark
 deletes its row (explicit user action).
 
+### Workspaces (Phase 04)
+
+The same schema is used for every local workspace file: the guest workspace (initially the
+original `lifepilot.sqlite`) and one file per account that signed in on the device
+(`lifepilot_acct_<random>.sqlite`). The mapping (account id → file name) is a non-sensitive
+preference (`WorkspaceRegistry`). Files are never moved, merged or deleted by the app;
+"use with my account" re-assigns the guest file to the account and starts a new empty guest
+file. Sign-out always switches to the guest workspace.
+
 ### Migrations
 
 - `schemaVersion = 1` (first persistent schema). `onCreate` creates all tables and indexes.
@@ -138,10 +147,40 @@ deletes its row (explicit user action).
 
 ## Status
 
-**Implemented (Phase 01):** no tables. Only the infrastructure exists:
-async SQLAlchemy engine, `Base` with a deterministic naming convention, and an
-async Alembic environment with no revisions. A test asserts that no tables are
-defined yet.
+**Implemented (Phase 04):** identity tables only, created by Alembic revision `0001`
+(`services/backend/alembic/versions/*_0001_identity_tables.py`). Verified on PostgreSQL 16:
+`alembic upgrade head`, `alembic check` (no drift between models and migration) and a
+`downgrade base` / `upgrade head` round trip. Life data (tasks, goals, habits) is **not** on
+the server; it stays in the device workspaces (section A).
+
+Apply migrations explicitly (the container does not migrate on start):
+`alembic upgrade head` with `DATABASE_URL` set.
+
+### Identity tables (revision 0001)
+
+All timestamps are `timestamptz` in UTC (`UTCDateTime` rejects naive values). Primary keys are
+application-generated UUIDs (v4).
+
+| Table | Columns (key points) | Constraints / indexes |
+|-------|----------------------|-----------------------|
+| `users` | `id`, `email` (as entered), `normalized_email` (trimmed, lower-case), `password_hash` (Argon2id; NULL for external-only accounts), `email_verified_at`, `account_status` (`active`/`disabled`), `created_at`, `updated_at` | `uq_users_normalized_email`, `ck_users_account_status_valid` |
+| `user_profiles` | `user_id` (PK, FK), `display_name` (≤80), `avatar_reference`, `preferred_language` (`en`/`uz`/`ru`), `timezone` (IANA, validated), timestamps | FK → `users` `ON DELETE CASCADE` |
+| `auth_sessions` | `id`, `user_id`, `token_family_id`, `refresh_token_hash` (HMAC-SHA256 hex), `device_label`, `created_at`, `expires_at` (absolute, 30 d), `last_used_at`, `revoked_at`, `revoke_reason` | unique `token_family_id`, unique `refresh_token_hash`, `ix_auth_sessions_user_id_revoked_at`, FK cascade |
+| `auth_refresh_token_history` | `id`, `session_id`, `token_hash`, `rotated_at` | unique `token_hash`, index `session_id`, FK → `auth_sessions` cascade |
+| `external_identities` | `id`, `user_id`, `provider` (`google`/`apple`), `provider_subject`, timestamps | `uq_external_identities_provider_subject`, `ck_…_provider_valid`, FK cascade |
+| `email_verification_tokens` | `id`, `user_id`, `code_hash`, `expires_at`, `used_at`, `attempts`, `created_at` | index `user_id`, FK cascade |
+| `password_reset_tokens` | same shape as verification tokens | index `user_id`, FK cascade |
+| `security_audit_events` | `id`, `user_id` (nullable), `session_id`, `event_type`, `details` (JSON, non-secret), `created_at` | FK → `users` `ON DELETE SET NULL`; indexes `created_at`, (`user_id`, `created_at`) |
+
+**Deviation from the Phase 04 prompt (documented in AUTHENTICATION.md §7):** display name,
+language and time zone live only in `user_profiles`, not duplicated on `users`.
+
+**Never stored:** raw passwords, raw refresh tokens, raw one-time codes, access tokens, IP
+addresses, user agents.
+
+**Deletion:** deleting a `users` row cascades to profile, sessions, token history, codes and
+external identities; audit events keep their row with `user_id = NULL` (anonymised, 180-day
+retention; purge not automated yet).
 
 ## Conventions [Implemented]
 
@@ -169,7 +208,7 @@ defined yet.
 
 | Module | Tables |
 |--------|--------|
-| identity | `users`, `user_credentials`, `sessions`, `refresh_tokens`, `mfa_factors` |
+| identity | Implemented (above); later: `mfa_factors`, account-linking records |
 | planner/tasks | `tasks`, `task_schedules`, `plans` |
 | goals | `goals`, `goal_milestones` |
 | habits | `habits`, `habit_logs` |
@@ -179,4 +218,4 @@ defined yet.
 | privacy | `data_export_requests`, `deletion_requests` |
 | billing | `subscriptions`, `entitlements` |
 
-None of these exist yet. They will be designed in their respective phases.
+Apart from identity, none of these exist yet. They will be designed in their respective phases.

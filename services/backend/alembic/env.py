@@ -12,8 +12,8 @@ from alembic import context
 from app.core.config import get_settings
 from app.infrastructure.database import Base
 
-# Import ORM model modules here as they are created so autogenerate sees them, e.g.:
-# from app.modules.identity import models as _identity_models
+# Import every ORM model module so autogenerate and `alembic check` see all tables.
+from app.modules.identity import models as _identity_models  # noqa: F401
 
 config = context.config
 if config.config_file_name is not None:

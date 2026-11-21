@@ -34,31 +34,54 @@ export and deletion · secure defaults.
 | Mobile: no HTTP logging interceptor | Implemented | `ApiClient` |
 | CI workflows use read-only `contents` permission | Implemented | `.github/workflows` |
 
-## 3. Future authentication requirements (Phase 02 — not implemented)
+## 3. Phase 04 identity & authentication controls
 
-- **Passwords:** Argon2id (e.g. `argon2-cffi`), parameters tuned to ~50–100 ms on prod hardware;
-  rehash on parameter change; breached-password check optional.
-- **Access tokens:** short-lived (≈5–15 min), signed (EdDSA/ES256 or HS256 with rotated key),
-  minimal claims (subject, session id, expiry, audience).
-- **Refresh tokens:** opaque, random, stored hashed server-side, **rotated on every use**
-  with reuse detection (reuse revokes the whole session family).
-- **Mobile token storage:** iOS Keychain / Android Keystore (e.g. `flutter_secure_storage`);
-  never SharedPreferences or logs.
-- **Rate limiting:** per-IP and per-account on login, registration, password reset, token refresh
-  (Redis-backed).
-- **Sessions:** server-side session records; list and revoke devices; revoke all on password change.
-- **MFA:** optional TOTP first; WebAuthn/passkeys later.
-- Account enumeration resistance on login/reset responses.
+Design: `AUTHENTICATION.md`. Threats and mitigations: `THREAT_MODEL.md`. "Tested" means an
+automated test in this repository exercises the control (backend: `services/backend/tests`,
+mobile: `apps/mobile/test`); nothing here is externally audited.
+
+| Control | Status | Where |
+|---------|--------|-------|
+| Argon2id password hashing (argon2-cffi defaults), rehash on login, 10–256 chars, byte cap before hashing, no composition rules | Implemented + tested | `app/core/security.py` |
+| Dummy hash for unknown emails (no timing oracle); identical login error | Implemented + tested | `IdentityService.login` |
+| No account enumeration: generic `202` for register / resend / forgot | Implemented + tested | `modules/identity/router.py` |
+| JWT access tokens: HS256 pinned, `kid`, `iss`/`aud`/`exp`/`nbf`/`sub`/`sid`/`typ` required, 15 min, `none` and unknown keys rejected, key rotation | Implemented + tested | `AccessTokenService` |
+| Every authenticated request re-checks session (revocation) and account status | Implemented + tested | `app/api/deps.py` |
+| Opaque refresh tokens stored only as HMAC-SHA256 (`TOKEN_HASH_KEY`); rotation on every use; replay after 20 s revokes the family; race within 20 s → `409` | Implemented + tested (SQLite and real PostgreSQL concurrency) | `IdentityService.refresh` |
+| 30-day absolute session lifetime; logout, logout-all, per-session revocation (own sessions only, others → 404) | Implemented + tested | service + router |
+| Password change revokes other sessions; password reset revokes all | Implemented + tested | service |
+| One-time codes (verify / reset): 8 chars (~40 bits), 30 min, 5 attempts, single use, newest only, HMAC-stored | Implemented + tested | service |
+| Rate limits per IP and per account (fixed window, temporary; Redis in deployments) | Implemented + tested (in-memory and real Redis) | `app/core/rate_limit.py` |
+| `X-Forwarded-For` honoured only from `TRUSTED_PROXIES` (right-most untrusted hop) | Implemented + tested | `client_ip` |
+| Mass-assignment protection (`extra="forbid"`; whitelisted profile fields) | Implemented + tested | `schemas.py` |
+| `Cache-Control: no-store` on auth/user responses; `WWW-Authenticate: Bearer` on 401; `Retry-After` on 429 | Implemented + tested | `deps.no_store`, `errors.py` |
+| Security audit events (type, ids, non-secret details; no emails, IPs, tokens, codes) | Implemented + tested | `security_audit_events` |
+| Account export (JSON, own data only, no hashes) and deletion (password or recent sign-in; cascades; audit anonymised) | Implemented + tested | `/users/me/export`, `DELETE /users/me` |
+| App refuses to start with missing/weak keys; capture email and in-memory limiter refused in production | Implemented + tested | `Settings.security_config_errors` |
+| Email via provider-independent `EmailService`; capture transport for dev/test | Implemented; **SMTP delivery not tested against a real provider** | `app/infrastructure/email.py` |
+| Google / Apple ID-token verification (JWKS, `iss`, `aud`, `exp`, nonce); no auto-link by email | Implemented + tested with locally generated keys; **configuration-blocked, not verified with real providers** | `modules/identity/external.py` |
+| Mobile: refresh token in Keystore/Keychain (`flutter_secure_storage`), access token in memory only, never SharedPreferences/SQLite/logs | Implemented + tested (in-memory store double) | `core/auth/session_store.dart` |
+| Mobile: secure-storage files excluded from Android cloud backup and device transfer | Implemented (config; not device-verified) | `res/xml/backup_rules.xml`, `data_extraction_rules.xml` |
+| Mobile: single-flight refresh; retry once, idempotent requests only; network errors never sign out | Implemented + tested | `AuthInterceptor`, `AccountController` |
+| Mobile: per-account local workspaces; sign-out shows guest data; explicit choice at first sign-in; nothing uploaded | Implemented + tested | `core/data/workspace.dart`, `app/bootstrap.dart` |
+| Tokens never in URLs; email never in route paths (navigation state only) | Implemented | `AccountApi`, `AppRoutes` |
+
+### Not implemented (future)
+
+MFA (TOTP, then WebAuthn/passkeys), breached-password screening, asymmetric (EdDSA) token
+signing, automated audit-event purge (180-day retention documented), device attestation,
+certificate pinning, encrypted local workspaces (SQLCipher), account linking flow for
+external identities.
 
 ## 4. Data protection roadmap
 
 - Every user-owned row scoped by `user_id`; authorization enforced in the service layer;
   evaluate PostgreSQL RLS.
-- **Account deletion** (hard delete after grace period, including AI memory and backups policy).
-- **Personal data export** (machine-readable, includes AI memory and consents).
+- Account deletion and export exist for identity data (Phase 04); they must be extended to
+  every future server-side domain (AI memory, consents, synced life data) and a backup policy.
 - TLS everywhere outside local dev; HSTS on public endpoints.
 - Encryption at rest (managed DB) + evaluate field-level encryption for journal text.
-- Audit log for security-relevant events (without content).
+- Audit log for security-relevant events exists (Phase 04); retention purge to be automated.
 - Dependency scanning (Dependabot / pip-audit) and secret scanning in CI.
 
 ## 5. AI & integrations
