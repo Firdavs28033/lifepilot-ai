@@ -1,0 +1,20 @@
+{
+  "@@locale": "ru",
+  "appTitle": "LifePilot AI",
+  "foundationSubtitle": "Планируйте. Действуйте. Отслеживайте. Анализируйте. Улучшайте.",
+  "appVersionLabel": "Версия {version}",
+  "backendStatusTitle": "Подключение к серверу",
+  "backendStatusConnected": "Подключено",
+  "backendStatusDegraded": "Доступен, но не готов",
+  "backendStatusUnreachable": "Недоступен",
+  "backendStatusChecking": "Проверка…",
+  "retry": "Повторить",
+  "themeTitle": "Тема",
+  "themeSystem": "Системная",
+  "themeLight": "Светлая",
+  "themeDark": "Тёмная",
+  "languageTitle": "Язык",
+  "languageSystem": "Язык системы",
+  "genericErrorMessage": "Что-то пошло не так. Попробуйте ещё раз.",
+  "loading": "Загрузка…"
+}

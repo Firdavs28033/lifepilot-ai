@@ -1,0 +1,20 @@
+{
+  "@@locale": "uz",
+  "appTitle": "LifePilot AI",
+  "foundationSubtitle": "Rejalashtiring. Harakat qiling. Kuzating. Tahlil qiling. Yaxshilang.",
+  "appVersionLabel": "Versiya {version}",
+  "backendStatusTitle": "Server bilan aloqa",
+  "backendStatusConnected": "Ulangan",
+  "backendStatusDegraded": "Javob bermoqda, lekin tayyor emas",
+  "backendStatusUnreachable": "Ulanib bo‘lmadi",
+  "backendStatusChecking": "Tekshirilmoqda…",
+  "retry": "Qayta urinish",
+  "themeTitle": "Mavzu",
+  "themeSystem": "Tizim",
+  "themeLight": "Yorug‘",
+  "themeDark": "Qorong‘i",
+  "languageTitle": "Til",
+  "languageSystem": "Tizim tili",
+  "genericErrorMessage": "Xatolik yuz berdi. Iltimos, qayta urinib ko‘ring.",
+  "loading": "Yuklanmoqda…"
+}
