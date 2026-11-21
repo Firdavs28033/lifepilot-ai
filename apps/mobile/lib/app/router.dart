@@ -1,20 +1,116 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:material_ui/material_ui.dart';
 
+import '../core/preferences/app_preferences.dart';
+import '../core/routing/app_routes.dart';
+import '../features/coach/presentation/coach_screen.dart';
 import '../features/foundation/presentation/foundation_screen.dart';
+import '../features/goals/presentation/goal_detail_screen.dart';
+import '../features/goals/presentation/goal_form_screen.dart';
+import '../features/goals/presentation/goals_screen.dart';
+import '../features/habits/presentation/habit_detail_screen.dart';
+import '../features/habits/presentation/habit_form_screen.dart';
+import '../features/habits/presentation/habits_screen.dart';
+import '../features/insights/presentation/insights_screen.dart';
+import '../features/notifications/presentation/notifications_screen.dart';
+import '../features/onboarding/presentation/onboarding_screen.dart';
+import '../features/planner/presentation/planner_screen.dart';
+import '../features/planner/presentation/task_detail_screen.dart';
+import '../features/planner/presentation/task_form_screen.dart';
+import '../features/profile/presentation/profile_screen.dart';
+import '../features/today/presentation/today_screen.dart';
+import 'app_shell.dart';
 
-/// Route paths. Keep every path here so features never hard-code strings.
-abstract final class AppRoutes {
-  static const foundation = '/';
-}
+export '../core/routing/app_routes.dart';
+
+final _rootKey = GlobalKey<NavigatorState>(debugLabel: 'root');
 
 final routerProvider = Provider<GoRouter>((ref) {
+  // Re-evaluates the redirect when onboarding completes.
+  final onboarded = ValueNotifier<bool>(ref.read(appPreferencesProvider).onboardingCompleted);
+  ref.listen(
+    appPreferencesProvider.select((p) => p.onboardingCompleted),
+    (_, value) => onboarded.value = value,
+  );
+
+  GoRoute tab(String path, Widget screen) => GoRoute(
+    path: path,
+    pageBuilder: (context, state) => NoTransitionPage(child: screen),
+  );
+
   final router = GoRouter(
-    initialLocation: AppRoutes.foundation,
+    navigatorKey: _rootKey,
+    initialLocation: AppRoutes.today,
+    refreshListenable: onboarded,
+    redirect: (context, state) {
+      final atOnboarding = state.matchedLocation == AppRoutes.onboarding;
+      if (!onboarded.value && !atOnboarding) return AppRoutes.onboarding;
+      if (onboarded.value && atOnboarding) return AppRoutes.today;
+      if (state.matchedLocation == '/') return AppRoutes.today;
+      return null;
+    },
     routes: [
-      GoRoute(path: AppRoutes.foundation, builder: (context, state) => const FoundationScreen()),
+      GoRoute(path: '/', redirect: (_, _) => AppRoutes.today),
+      GoRoute(path: AppRoutes.onboarding, builder: (_, _) => const OnboardingScreen()),
+      StatefulShellRoute.indexedStack(
+        builder: (context, state, shell) => AppShell(navigationShell: shell),
+        branches: [
+          StatefulShellBranch(routes: [tab(AppRoutes.today, const TodayScreen())]),
+          StatefulShellBranch(routes: [tab(AppRoutes.planner, const PlannerScreen())]),
+          StatefulShellBranch(routes: [tab(AppRoutes.coach, const CoachScreen())]),
+          StatefulShellBranch(routes: [tab(AppRoutes.insights, const InsightsScreen())]),
+          StatefulShellBranch(routes: [tab(AppRoutes.profile, const ProfileScreen())]),
+        ],
+      ),
+      // Detail and form screens cover the shell (decision 11).
+      GoRoute(
+        path: AppRoutes.newTask,
+        builder: (_, state) => TaskFormScreen(
+          initialDate: AppRoutes.parseDateParam(state.uri.queryParameters['date']),
+        ),
+      ),
+      GoRoute(
+        path: '/tasks/:id',
+        builder: (_, state) => TaskDetailScreen(taskId: state.pathParameters['id']!),
+        routes: [
+          GoRoute(
+            path: 'edit',
+            builder: (_, state) => TaskFormScreen(taskId: state.pathParameters['id']),
+          ),
+        ],
+      ),
+      GoRoute(path: AppRoutes.goals, builder: (_, _) => const GoalsScreen()),
+      GoRoute(path: AppRoutes.newGoal, builder: (_, _) => const GoalFormScreen()),
+      GoRoute(
+        path: '/goals/:id',
+        builder: (_, state) => GoalDetailScreen(goalId: state.pathParameters['id']!),
+        routes: [
+          GoRoute(
+            path: 'edit',
+            builder: (_, state) => GoalFormScreen(goalId: state.pathParameters['id']),
+          ),
+        ],
+      ),
+      GoRoute(path: AppRoutes.habits, builder: (_, _) => const HabitsScreen()),
+      GoRoute(path: AppRoutes.newHabit, builder: (_, _) => const HabitFormScreen()),
+      GoRoute(
+        path: '/habits/:id',
+        builder: (_, state) => HabitDetailScreen(habitId: state.pathParameters['id']!),
+        routes: [
+          GoRoute(
+            path: 'edit',
+            builder: (_, state) => HabitFormScreen(habitId: state.pathParameters['id']),
+          ),
+        ],
+      ),
+      GoRoute(path: AppRoutes.notifications, builder: (_, _) => const NotificationsScreen()),
+      GoRoute(path: AppRoutes.systemStatus, builder: (_, _) => const FoundationScreen()),
     ],
   );
-  ref.onDispose(router.dispose);
+  ref.onDispose(() {
+    router.dispose();
+    onboarded.dispose();
+  });
   return router;
 });

@@ -1,6 +1,8 @@
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../preferences/preferences_store.dart';
+
 /// Supported app languages. English is the fallback.
 abstract final class AppLocales {
   static const english = Locale('en');
@@ -23,16 +25,28 @@ Locale resolveLocale(Locale? deviceLocale, Iterable<Locale> supportedLocales) {
   return AppLocales.fallback;
 }
 
-/// `null` means "follow the device language".
+/// `null` means "follow the device language". Persisted locally.
 class LocaleController extends Notifier<Locale?> {
   @override
-  Locale? build() => null;
+  Locale? build() {
+    final code = ref.watch(preferencesStoreProvider).getString(PreferenceKeys.locale);
+    for (final locale in AppLocales.supported) {
+      if (locale.languageCode == code) return locale;
+    }
+    return null;
+  }
 
   void setLocale(Locale? locale) {
     if (locale != null && !AppLocales.supported.contains(locale)) {
       throw ArgumentError.value(locale, 'locale', 'unsupported');
     }
     state = locale;
+    final store = ref.read(preferencesStoreProvider);
+    if (locale == null) {
+      store.remove(PreferenceKeys.locale);
+    } else {
+      store.setString(PreferenceKeys.locale, locale.languageCode);
+    }
   }
 }
 

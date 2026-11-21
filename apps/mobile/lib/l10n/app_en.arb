@@ -1,20 +1,23 @@
 {
   "@@locale": "en",
   "appTitle": "LifePilot AI",
-  "@appTitle": { "description": "Product name. Not translated." },
+  "@appTitle": {},
   "foundationSubtitle": "Plan. Act. Track. Analyze. Improve.",
-  "@foundationSubtitle": { "description": "Product cycle tagline on the foundation screen." },
+  "@foundationSubtitle": {},
   "appVersionLabel": "Version {version}",
   "@appVersionLabel": {
-    "description": "Application version line.",
-    "placeholders": { "version": { "type": "String", "example": "0.1.0+1" } }
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
   },
   "backendStatusTitle": "Backend connection",
   "@backendStatusTitle": {},
   "backendStatusConnected": "Connected",
   "@backendStatusConnected": {},
   "backendStatusDegraded": "Reachable, not ready",
-  "@backendStatusDegraded": { "description": "Backend answered but a dependency (database/cache) is unavailable." },
+  "@backendStatusDegraded": {},
   "backendStatusUnreachable": "Unreachable",
   "@backendStatusUnreachable": {},
   "backendStatusChecking": "Checking…",
@@ -35,6 +38,808 @@
   "@languageSystem": {},
   "genericErrorMessage": "Something went wrong. Please try again.",
   "@genericErrorMessage": {},
-  "loading": "Loading…",
-  "@loading": {}
+  "cancel": "Cancel",
+  "@cancel": {},
+  "save": "Save",
+  "@save": {},
+  "delete": "Delete",
+  "@delete": {},
+  "edit": "Edit",
+  "@edit": {},
+  "close": "Close",
+  "@close": {},
+  "next": "Next",
+  "@next": {},
+  "back": "Back",
+  "@back": {},
+  "skip": "Skip",
+  "@skip": {},
+  "undo": "Undo",
+  "@undo": {},
+  "seeAll": "See all",
+  "@seeAll": {},
+  "notSet": "Not set",
+  "@notSet": {},
+  "optionalField": "{label} (optional)",
+  "@optionalField": {
+    "placeholders": {
+      "label": {
+        "type": "String"
+      }
+    }
+  },
+  "notAvailableTitle": "Coming in a later update",
+  "@notAvailableTitle": {},
+  "notFoundTitle": "Not found",
+  "@notFoundTitle": {},
+  "notFoundMessage": "This item doesn't exist or was removed.",
+  "@notFoundMessage": {},
+  "deleteConfirmMessage": "This removes it from this device.",
+  "@deleteConfirmMessage": {},
+  "navToday": "Today",
+  "@navToday": {},
+  "navPlanner": "Planner",
+  "@navPlanner": {},
+  "navCoach": "AI Coach",
+  "@navCoach": {},
+  "navInsights": "Insights",
+  "@navInsights": {},
+  "navProfile": "Profile",
+  "@navProfile": {},
+  "onbStepLabel": "Step {current} of {total}",
+  "@onbStepLabel": {
+    "placeholders": {
+      "current": {
+        "type": "String"
+      },
+      "total": {
+        "type": "String"
+      }
+    }
+  },
+  "onbWelcomeTitle": "Take control of your life.",
+  "@onbWelcomeTitle": {},
+  "onbWelcomeSubtitle": "Your intelligent companion for a better, more organized life.",
+  "@onbWelcomeSubtitle": {},
+  "onbGetStarted": "Get started",
+  "@onbGetStarted": {},
+  "onbGoalsTitle": "What would you like to focus on?",
+  "@onbGoalsTitle": {},
+  "onbGoalsSubtitle": "Pick as many as you like. You can change this later.",
+  "@onbGoalsSubtitle": {},
+  "interestProductivity": "Improve productivity",
+  "@interestProductivity": {},
+  "interestHealthyHabits": "Build healthy habits",
+  "@interestHealthyHabits": {},
+  "interestLearning": "Learn new skills",
+  "@interestLearning": {},
+  "interestPersonalGoals": "Manage personal goals",
+  "@interestPersonalGoals": {},
+  "interestTimeManagement": "Improve time management",
+  "@interestTimeManagement": {},
+  "interestWorkLifeBalance": "Improve work-life balance",
+  "@interestWorkLifeBalance": {},
+  "interestEverydayOrganization": "Organize everyday activities",
+  "@interestEverydayOrganization": {},
+  "onbIntroTitle": "How LifePilot helps",
+  "@onbIntroTitle": {},
+  "onbIntroFocus": "Your focus",
+  "@onbIntroFocus": {},
+  "onbIntroPlanTitle": "Plan",
+  "@onbIntroPlanTitle": {},
+  "onbIntroPlanBody": "Shape your day with priorities, a clear schedule and goals that matter to you.",
+  "@onbIntroPlanBody": {},
+  "onbIntroTrackTitle": "Track",
+  "@onbIntroTrackTitle": {},
+  "onbIntroTrackBody": "Check off tasks and habits. You decide what gets recorded.",
+  "@onbIntroTrackBody": {},
+  "onbIntroImproveTitle": "Improve",
+  "@onbIntroImproveTitle": {},
+  "onbIntroImproveBody": "See honest summaries of your week. AI guidance will arrive in a future update.",
+  "@onbIntroImproveBody": {},
+  "onbPrefsTitle": "Make it yours",
+  "@onbPrefsTitle": {},
+  "onbPrefsSubtitle": "These stay on this device. You can change them anytime in Profile.",
+  "@onbPrefsSubtitle": {},
+  "onbNotificationsNote": "LifePilot doesn't send notifications yet. Before any reminder, we'll explain why and ask your permission.",
+  "@onbNotificationsNote": {},
+  "onbFinish": "Start using LifePilot",
+  "@onbFinish": {},
+  "weekStartTitle": "First day of week",
+  "@weekStartTitle": {},
+  "weekStartLocale": "Language default",
+  "@weekStartLocale": {},
+  "weekStartMonday": "Monday",
+  "@weekStartMonday": {},
+  "weekStartSunday": "Sunday",
+  "@weekStartSunday": {},
+  "weekStartSaturday": "Saturday",
+  "@weekStartSaturday": {},
+  "wakeUpTitle": "Typical wake-up time",
+  "@wakeUpTitle": {},
+  "reviewTimeTitle": "Daily review time",
+  "@reviewTimeTitle": {},
+  "timeFormatTitle": "Time format",
+  "@timeFormatTitle": {},
+  "timeFormatSystem": "System",
+  "@timeFormatSystem": {},
+  "timeFormat12": "12-hour",
+  "@timeFormat12": {},
+  "timeFormat24": "24-hour",
+  "@timeFormat24": {},
+  "clearValue": "Clear",
+  "@clearValue": {},
+  "greetingMorning": "Good morning",
+  "@greetingMorning": {},
+  "greetingAfternoon": "Good afternoon",
+  "@greetingAfternoon": {},
+  "greetingEvening": "Good evening",
+  "@greetingEvening": {},
+  "greetingWithName": "{greeting}, {name}",
+  "@greetingWithName": {
+    "placeholders": {
+      "greeting": {
+        "type": "String"
+      },
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "notificationsTooltip": "Notifications",
+  "@notificationsTooltip": {},
+  "profileTooltip": "Profile",
+  "@profileTooltip": {},
+  "todayProgressTitle": "Today's progress",
+  "@todayProgressTitle": {},
+  "todayProgressValue": "{done} of {total} tasks done",
+  "@todayProgressValue": {
+    "placeholders": {
+      "done": {
+        "type": "String"
+      },
+      "total": {
+        "type": "String"
+      }
+    }
+  },
+  "todayProgressEmpty": "No tasks planned for today yet.",
+  "@todayProgressEmpty": {},
+  "progressRingLabel": "{percent} of today's tasks completed",
+  "@progressRingLabel": {
+    "placeholders": {
+      "percent": {
+        "type": "String"
+      }
+    }
+  },
+  "progressRingEmpty": "No tasks planned today",
+  "@progressRingEmpty": {},
+  "prioritiesTitle": "Today's priorities",
+  "@prioritiesTitle": {},
+  "scheduleTitle": "Schedule",
+  "@scheduleTitle": {},
+  "scheduleEmptyMessage": "Planned tasks appear here in time order.",
+  "@scheduleEmptyMessage": {},
+  "habitsTodayEmpty": "No habits scheduled for today.",
+  "@habitsTodayEmpty": {},
+  "activityTitle": "Activity summary",
+  "@activityTitle": {},
+  "activityTasksDone": "Tasks done",
+  "@activityTasksDone": {},
+  "activityHabitsDone": "Habits done",
+  "@activityHabitsDone": {},
+  "activityNote": "Automatic activity tracking isn't part of LifePilot yet. Only what you record yourself is shown.",
+  "@activityNote": {},
+  "aiPreviewTitle": "AI insight",
+  "@aiPreviewTitle": {},
+  "aiPreviewBody": "Personal AI insights aren't available yet. When they arrive, they'll use only data you choose to share.",
+  "@aiPreviewBody": {},
+  "aiPreviewAction": "Open AI Coach",
+  "@aiPreviewAction": {},
+  "actionAddTask": "Add task",
+  "@actionAddTask": {},
+  "actionAddGoal": "Add goal",
+  "@actionAddGoal": {},
+  "actionAddHabit": "Add habit",
+  "@actionAddHabit": {},
+  "focusUnavailableMessage": "Focus sessions are planned for a later update.",
+  "@focusUnavailableMessage": {},
+  "activityUnavailableMessage": "Activity journaling is planned for a later update.",
+  "@activityUnavailableMessage": {},
+  "goalsEntrySubtitle": "{count, plural, =0{No active goals} =1{1 active goal} other{{count} active goals}}",
+  "@goalsEntrySubtitle": {
+    "placeholders": {
+      "count": {
+        "type": "num"
+      }
+    }
+  },
+  "plannerTitle": "Planner",
+  "@plannerTitle": {},
+  "plannerDay": "Day",
+  "@plannerDay": {},
+  "plannerWeek": "Week",
+  "@plannerWeek": {},
+  "plannerJumpToday": "Today",
+  "@plannerJumpToday": {},
+  "previousWeek": "Previous week",
+  "@previousWeek": {},
+  "nextWeek": "Next week",
+  "@nextWeek": {},
+  "pickDate": "Pick a date",
+  "@pickDate": {},
+  "plannerDayEmptyTitle": "Nothing planned",
+  "@plannerDayEmptyTitle": {},
+  "plannerDayEmptyMessage": "Add a task to plan this day.",
+  "@plannerDayEmptyMessage": {},
+  "taskCount": "{count, plural, =0{No tasks} =1{1 task} other{{count} tasks}}",
+  "@taskCount": {
+    "placeholders": {
+      "count": {
+        "type": "num"
+      }
+    }
+  },
+  "taskNewTitle": "New task",
+  "@taskNewTitle": {},
+  "taskEditTitle": "Edit task",
+  "@taskEditTitle": {},
+  "taskDetailTitle": "Task",
+  "@taskDetailTitle": {},
+  "taskFieldTitle": "Title",
+  "@taskFieldTitle": {},
+  "taskFieldTitleHint": "e.g. Prepare weekly report",
+  "@taskFieldTitleHint": {},
+  "taskFieldDescription": "Description",
+  "@taskFieldDescription": {},
+  "taskFieldDate": "Date",
+  "@taskFieldDate": {},
+  "taskFieldStart": "Start time",
+  "@taskFieldStart": {},
+  "taskFieldEnd": "End time",
+  "@taskFieldEnd": {},
+  "taskFieldPriority": "Priority",
+  "@taskFieldPriority": {},
+  "taskFieldCategory": "Category",
+  "@taskFieldCategory": {},
+  "taskFieldNotes": "Notes",
+  "@taskFieldNotes": {},
+  "addEndTime": "Add end time",
+  "@addEndTime": {},
+  "removeEndTime": "Remove end time",
+  "@removeEndTime": {},
+  "errorTitleRequired": "Please enter a title.",
+  "@errorTitleRequired": {},
+  "errorTitleTooLong": "Keep it under {max} characters.",
+  "@errorTitleTooLong": {
+    "placeholders": {
+      "max": {
+        "type": "String"
+      }
+    }
+  },
+  "errorEndBeforeStart": "End time must be after the start time.",
+  "@errorEndBeforeStart": {},
+  "priorityLow": "Low",
+  "@priorityLow": {},
+  "priorityMedium": "Medium",
+  "@priorityMedium": {},
+  "priorityHigh": "High",
+  "@priorityHigh": {},
+  "categoryWork": "Work",
+  "@categoryWork": {},
+  "categoryPersonal": "Personal",
+  "@categoryPersonal": {},
+  "categoryHealth": "Health",
+  "@categoryHealth": {},
+  "categoryLearning": "Learning",
+  "@categoryLearning": {},
+  "categoryHome": "Home",
+  "@categoryHome": {},
+  "categoryOther": "Other",
+  "@categoryOther": {},
+  "timeRange": "{start} – {end}",
+  "@timeRange": {
+    "placeholders": {
+      "start": {
+        "type": "String"
+      },
+      "end": {
+        "type": "String"
+      }
+    }
+  },
+  "taskMarkDone": "Mark as done",
+  "@taskMarkDone": {},
+  "taskMarkNotDone": "Mark as not done",
+  "@taskMarkNotDone": {},
+  "taskToggleLabel": "Mark “{title}” as done",
+  "@taskToggleLabel": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "taskToggleLabelDone": "Mark “{title}” as not done",
+  "@taskToggleLabelDone": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "taskDeleteTitle": "Delete this task?",
+  "@taskDeleteTitle": {},
+  "taskDeleted": "Task deleted",
+  "@taskDeleted": {},
+  "taskCompletedSnack": "Nice work — task completed",
+  "@taskCompletedSnack": {},
+  "taskSaved": "Task saved",
+  "@taskSaved": {},
+  "taskStatusDone": "Done",
+  "@taskStatusDone": {},
+  "taskStatusOpen": "Not done yet",
+  "@taskStatusOpen": {},
+  "goalsTitle": "Goals",
+  "@goalsTitle": {},
+  "goalsActive": "Active",
+  "@goalsActive": {},
+  "goalsCompleted": "Completed",
+  "@goalsCompleted": {},
+  "goalsEmptyTitle": "No goals yet",
+  "@goalsEmptyTitle": {},
+  "goalsEmptyMessage": "Set a goal and break it into milestones to track real progress.",
+  "@goalsEmptyMessage": {},
+  "goalsCompletedEmpty": "Completed goals will appear here.",
+  "@goalsCompletedEmpty": {},
+  "goalNewTitle": "New goal",
+  "@goalNewTitle": {},
+  "goalEditTitle": "Edit goal",
+  "@goalEditTitle": {},
+  "goalFieldTitle": "Goal",
+  "@goalFieldTitle": {},
+  "goalFieldTitleHint": "e.g. Run a 10 km race",
+  "@goalFieldTitleHint": {},
+  "goalFieldDescription": "Why it matters",
+  "@goalFieldDescription": {},
+  "goalFieldCategory": "Category",
+  "@goalFieldCategory": {},
+  "goalFieldTarget": "Target date",
+  "@goalFieldTarget": {},
+  "goalFieldMilestones": "Milestones",
+  "@goalFieldMilestones": {},
+  "goalAddMilestone": "Add milestone",
+  "@goalAddMilestone": {},
+  "goalMilestoneHint": "e.g. Run 5 km without stopping",
+  "@goalMilestoneHint": {},
+  "goalNoTarget": "No target date",
+  "@goalNoTarget": {},
+  "errorTargetInPast": "Choose today or a future date.",
+  "@errorTargetInPast": {},
+  "goalCategoryCareer": "Career",
+  "@goalCategoryCareer": {},
+  "goalCategoryEducation": "Education",
+  "@goalCategoryEducation": {},
+  "goalCategoryHealth": "Health",
+  "@goalCategoryHealth": {},
+  "goalCategoryFinance": "Finance",
+  "@goalCategoryFinance": {},
+  "goalCategoryRelationships": "Relationships",
+  "@goalCategoryRelationships": {},
+  "goalCategoryPersonalGrowth": "Personal growth",
+  "@goalCategoryPersonalGrowth": {},
+  "goalCategoryOther": "Other",
+  "@goalCategoryOther": {},
+  "goalProgressLabel": "{done} of {total} milestones",
+  "@goalProgressLabel": {
+    "placeholders": {
+      "done": {
+        "type": "String"
+      },
+      "total": {
+        "type": "String"
+      }
+    }
+  },
+  "goalNoMilestones": "No milestones yet — add one to track progress",
+  "@goalNoMilestones": {},
+  "goalTargetLabel": "Target: {date}",
+  "@goalTargetLabel": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "goalMarkComplete": "Mark goal as achieved",
+  "@goalMarkComplete": {},
+  "goalReopen": "Reopen goal",
+  "@goalReopen": {},
+  "goalDeleteTitle": "Delete this goal?",
+  "@goalDeleteTitle": {},
+  "goalDeleted": "Goal deleted",
+  "@goalDeleted": {},
+  "goalSaved": "Goal saved",
+  "@goalSaved": {},
+  "goalAchievedBadge": "Achieved",
+  "@goalAchievedBadge": {},
+  "milestoneToggleLabel": "Milestone “{title}”",
+  "@milestoneToggleLabel": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "removeMilestone": "Remove milestone",
+  "@removeMilestone": {},
+  "habitsTitle": "Habits",
+  "@habitsTitle": {},
+  "habitsTodayHeader": "Today",
+  "@habitsTodayHeader": {},
+  "habitsAllHeader": "All habits",
+  "@habitsAllHeader": {},
+  "habitsEmptyTitle": "No habits yet",
+  "@habitsEmptyTitle": {},
+  "habitsEmptyMessage": "Start small. One habit, a few days a week, is a great beginning.",
+  "@habitsEmptyMessage": {},
+  "habitNewTitle": "New habit",
+  "@habitNewTitle": {},
+  "habitEditTitle": "Edit habit",
+  "@habitEditTitle": {},
+  "habitFieldName": "Habit",
+  "@habitFieldName": {},
+  "habitFieldNameHint": "e.g. Read 10 pages",
+  "@habitFieldNameHint": {},
+  "habitFieldDays": "Repeat on",
+  "@habitFieldDays": {},
+  "habitFieldNote": "Note",
+  "@habitFieldNote": {},
+  "habitEveryDay": "Every day",
+  "@habitEveryDay": {},
+  "errorHabitNameRequired": "Please name your habit.",
+  "@errorHabitNameRequired": {},
+  "errorNoDays": "Choose at least one day.",
+  "@errorNoDays": {},
+  "habitStreak": "{count, plural, =0{No streak yet} =1{1-day streak} other{{count}-day streak}}",
+  "@habitStreak": {
+    "placeholders": {
+      "count": {
+        "type": "num"
+      }
+    }
+  },
+  "habitWeekTitle": "This week",
+  "@habitWeekTitle": {},
+  "habitStatusCompleted": "Done",
+  "@habitStatusCompleted": {},
+  "habitStatusMissed": "Missed",
+  "@habitStatusMissed": {},
+  "habitStatusUnknown": "Not recorded",
+  "@habitStatusUnknown": {},
+  "habitStatusNotScheduled": "Not scheduled",
+  "@habitStatusNotScheduled": {},
+  "habitStatusUpcoming": "Upcoming",
+  "@habitStatusUpcoming": {},
+  "habitHistoryHint": "Tap a past day to record it. Days without a record stay “not recorded” and never count against you.",
+  "@habitHistoryHint": {},
+  "habitDaySemantics": "{day}: {status}",
+  "@habitDaySemantics": {
+    "placeholders": {
+      "day": {
+        "type": "String"
+      },
+      "status": {
+        "type": "String"
+      }
+    }
+  },
+  "habitToggleLabel": "Mark “{title}” done today",
+  "@habitToggleLabel": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "habitDeleteTitle": "Delete this habit?",
+  "@habitDeleteTitle": {},
+  "habitDeleted": "Habit deleted",
+  "@habitDeleted": {},
+  "habitSaved": "Habit saved",
+  "@habitSaved": {},
+  "coachIdentity": "LifePilot Coach",
+  "@coachIdentity": {},
+  "coachStatusUnavailable": "Not available yet",
+  "@coachStatusUnavailable": {},
+  "coachIntroTitle": "Your life coach is on the way",
+  "@coachIntroTitle": {},
+  "coachIntroBody": "In a future update, the AI Coach will help you plan, reflect and improve, using only data you allow. Right now it can't answer, and your messages stay on this device.",
+  "@coachIntroBody": {},
+  "coachSuggestionsTitle": "Try asking",
+  "@coachSuggestionsTitle": {},
+  "coachPromptPlanDay": "Help me plan my day.",
+  "@coachPromptPlanDay": {},
+  "coachPromptProductivity": "Analyze my productivity.",
+  "@coachPromptProductivity": {},
+  "coachPromptFocus": "What should I focus on?",
+  "@coachPromptFocus": {},
+  "coachPromptGoals": "Review my goals.",
+  "@coachPromptGoals": {},
+  "coachPromptHabits": "Help me improve my habits.",
+  "@coachPromptHabits": {},
+  "coachComposerHint": "Message the AI Coach",
+  "@coachComposerHint": {},
+  "coachSend": "Send",
+  "@coachSend": {},
+  "coachVoice": "Voice input",
+  "@coachVoice": {},
+  "coachVoiceUnavailable": "Voice input is planned for a later update.",
+  "@coachVoiceUnavailable": {},
+  "coachErrorUnavailable": "The AI Coach isn't available yet, so this message wasn't answered. It stays only on this device.",
+  "@coachErrorUnavailable": {},
+  "coachErrorFailed": "Something went wrong. Please try again.",
+  "@coachErrorFailed": {},
+  "coachWaiting": "Waiting for a reply…",
+  "@coachWaiting": {},
+  "coachClear": "Clear conversation",
+  "@coachClear": {},
+  "coachYou": "You",
+  "@coachYou": {},
+  "insightsTitle": "Insights",
+  "@insightsTitle": {},
+  "insightsEmptyTitle": "No insights yet",
+  "@insightsEmptyTitle": {},
+  "insightsEmptyMessage": "Plan tasks, track habits or set goals. Insights are calculated only from what you record.",
+  "@insightsEmptyMessage": {},
+  "insightsTodayCompletion": "Today's completion",
+  "@insightsTodayCompletion": {},
+  "insightsNoTasksToday": "No tasks planned",
+  "@insightsNoTasksToday": {},
+  "insightsWeeklyTitle": "Weekly performance",
+  "@insightsWeeklyTitle": {},
+  "insightsWeeklyChartLabel": "Share of planned tasks completed on each day this week",
+  "@insightsWeeklyChartLabel": {},
+  "insightsTrendTitle": "Productivity trend",
+  "@insightsTrendTitle": {},
+  "insightsTrendValue": "{thisWeek} tasks done this week · {lastWeek} last week",
+  "@insightsTrendValue": {
+    "placeholders": {
+      "thisWeek": {
+        "type": "String"
+      },
+      "lastWeek": {
+        "type": "String"
+      }
+    }
+  },
+  "insightsHabitTitle": "Habit consistency",
+  "@insightsHabitTitle": {},
+  "insightsHabitValue": "{completed} done · {missed} missed · {unrecorded} not recorded",
+  "@insightsHabitValue": {
+    "placeholders": {
+      "completed": {
+        "type": "String"
+      },
+      "missed": {
+        "type": "String"
+      },
+      "unrecorded": {
+        "type": "String"
+      }
+    }
+  },
+  "insightsHabitFormula": "Consistency = done ÷ (done + missed) over the last 7 days. Days you didn't record aren't counted.",
+  "@insightsHabitFormula": {},
+  "insightsGoalsTitle": "Goal progress",
+  "@insightsGoalsTitle": {},
+  "insightsGoalsEmpty": "No active goals.",
+  "@insightsGoalsEmpty": {},
+  "insightsTimeTitle": "Time distribution",
+  "@insightsTimeTitle": {},
+  "insightsTimeEmpty": "Add end times to tasks to see how your planned time is distributed.",
+  "@insightsTimeEmpty": {},
+  "insightsTimeExcluded": "{count, plural, =1{1 task without an end time isn't included.} other{{count} tasks without an end time aren't included.}}",
+  "@insightsTimeExcluded": {
+    "placeholders": {
+      "count": {
+        "type": "num"
+      }
+    }
+  },
+  "insightsBalanceTitle": "Life balance",
+  "@insightsBalanceTitle": {},
+  "insightsBalanceNote": "Share of this week's tasks by area. LifePilot doesn't reduce your life to a single score.",
+  "@insightsBalanceNote": {},
+  "insightsReviewTitle": "Reviews",
+  "@insightsReviewTitle": {},
+  "insightsDailyReview": "Today: {tasksDone} of {tasksTotal} tasks and {habitsDone} of {habitsTotal} habits done.",
+  "@insightsDailyReview": {
+    "placeholders": {
+      "tasksDone": {
+        "type": "String"
+      },
+      "tasksTotal": {
+        "type": "String"
+      },
+      "habitsDone": {
+        "type": "String"
+      },
+      "habitsTotal": {
+        "type": "String"
+      }
+    }
+  },
+  "insightsWeeklyReview": "This week: {tasksDone} of {tasksTotal} planned tasks completed.",
+  "@insightsWeeklyReview": {
+    "placeholders": {
+      "tasksDone": {
+        "type": "String"
+      },
+      "tasksTotal": {
+        "type": "String"
+      }
+    }
+  },
+  "durationHoursMinutes": "{hours} h {minutes} min",
+  "@durationHoursMinutes": {
+    "placeholders": {
+      "hours": {
+        "type": "String"
+      },
+      "minutes": {
+        "type": "String"
+      }
+    }
+  },
+  "durationMinutes": "{minutes} min",
+  "@durationMinutes": {
+    "placeholders": {
+      "minutes": {
+        "type": "String"
+      }
+    }
+  },
+  "noDataShort": "No data",
+  "@noDataShort": {},
+  "profileTitle": "Profile",
+  "@profileTitle": {},
+  "profileNameLabel": "Display name",
+  "@profileNameLabel": {},
+  "profileNameHint": "How should we greet you?",
+  "@profileNameHint": {},
+  "profileNameNotSet": "Add your name",
+  "@profileNameNotSet": {},
+  "profileNameNote": "Optional. Used only for greetings on this device.",
+  "@profileNameNote": {},
+  "profileAvatarLabel": "Profile picture (placeholder)",
+  "@profileAvatarLabel": {},
+  "sectionPreferences": "Preferences",
+  "@sectionPreferences": {},
+  "sectionPrivacy": "Privacy",
+  "@sectionPrivacy": {},
+  "sectionAbout": "About",
+  "@sectionAbout": {},
+  "prefReminder": "Daily review reminder",
+  "@prefReminder": {},
+  "prefReminderNote": "Saved only. Reminders aren't sent yet.",
+  "@prefReminderNote": {},
+  "privacyData": "Your data",
+  "@privacyData": {},
+  "privacyDataBody": "Stored only on this device. Export and deletion arrive with accounts.",
+  "@privacyDataBody": {},
+  "privacyAiMemory": "AI memory",
+  "@privacyAiMemory": {},
+  "privacyAiMemoryBody": "Inactive: the AI Coach isn't connected.",
+  "@privacyAiMemoryBody": {},
+  "privacyPermissions": "Permissions",
+  "@privacyPermissions": {},
+  "privacyPermissionsBody": "Internet only. No notifications, location, contacts or health data.",
+  "@privacyPermissionsBody": {},
+  "comingLater": "Coming later",
+  "@comingLater": {},
+  "aboutVersion": "Version",
+  "@aboutVersion": {},
+  "aboutApp": "About LifePilot AI",
+  "@aboutApp": {},
+  "aboutAppBody": "A privacy-first personal life operating system: plan, act, track, analyze and improve. Publisher: FJ Digital (provisional).",
+  "@aboutAppBody": {},
+  "aboutTerms": "Terms of service",
+  "@aboutTerms": {},
+  "aboutPrivacyPolicy": "Privacy policy",
+  "@aboutPrivacyPolicy": {},
+  "aboutLegalUnavailable": "Legal documents will be published before the public release.",
+  "@aboutLegalUnavailable": {},
+  "aboutSystemStatus": "System status",
+  "@aboutSystemStatus": {},
+  "aboutSystemStatusSubtitle": "Developer check of the backend connection",
+  "@aboutSystemStatusSubtitle": {},
+  "notificationsTitle": "Notifications",
+  "@notificationsTitle": {},
+  "notificationsEmptyTitle": "No notifications",
+  "@notificationsEmptyTitle": {},
+  "notificationsEmptyMessage": "LifePilot doesn't send notifications yet. When reminders arrive, you'll choose what you receive.",
+  "@notificationsEmptyMessage": {},
+  "soonBadge": "Soon",
+  "@soonBadge": {},
+  "todayCreateTitle": "Create",
+  "@todayCreateTitle": {},
+  "todayComingSoonTitle": "Coming soon",
+  "@todayComingSoonTitle": {},
+  "todayFirstTaskCta": "Plan your first task",
+  "@todayFirstTaskCta": {},
+  "quickTask": "Task",
+  "@quickTask": {},
+  "quickGoal": "Goal",
+  "@quickGoal": {},
+  "quickHabit": "Habit",
+  "@quickHabit": {},
+  "quickFocus": "Focus session",
+  "@quickFocus": {},
+  "quickActivity": "Activity journal",
+  "@quickActivity": {},
+  "priorityRank": "Priority {rank}",
+  "@priorityRank": {
+    "placeholders": {
+      "rank": {
+        "type": "String"
+      }
+    }
+  },
+  "prioritiesAllDone": "All priorities done. Well done.",
+  "@prioritiesAllDone": {},
+  "habitsTodayAdd": "Add a habit",
+  "@habitsTodayAdd": {},
+  "coachStatusNotConnected": "Not connected",
+  "@coachStatusNotConnected": {},
+  "coachNotConnectedTitle": "AI Coach isn't connected yet",
+  "@coachNotConnectedTitle": {},
+  "coachNotConnectedBody": "No AI service is connected in this version, so the coach can't read or answer messages. When it arrives, it will only use data you allow.",
+  "@coachNotConnectedBody": {},
+  "coachCapabilitiesTitle": "What it will help with",
+  "@coachCapabilitiesTitle": {},
+  "coachComposerDisabled": "Messaging opens when the AI Coach is connected",
+  "@coachComposerDisabled": {},
+  "insightsCtaTask": "Plan a task",
+  "@insightsCtaTask": {},
+  "insightsCtaHabit": "Start a habit",
+  "@insightsCtaHabit": {},
+  "insightsEmptyHint": "Your first chart appears once you plan a task or record a habit.",
+  "@insightsEmptyHint": {},
+  "settingsAppearance": "Appearance",
+  "@settingsAppearance": {},
+  "languageSheetTitle": "Choose language",
+  "@languageSheetTitle": {},
+  "weekStartSheetTitle": "First day of week",
+  "@weekStartSheetTitle": {},
+  "selectedLabel": "Selected",
+  "@selectedLabel": {},
+  "storagePill": "Saved on this device · works offline",
+  "@storagePill": {},
+  "storageSheetTitle": "About your data",
+  "@storageSheetTitle": {},
+  "storageNotice": "Your tasks, goals and habits are saved on this device and work without internet. They are not synced or backed up yet, so uninstalling the app or clearing its storage deletes them.",
+  "@storageNotice": {},
+  "dataSaveFailed": "Couldn't save your change. Please try again.",
+  "@dataSaveFailed": {},
+  "dataLoadFailed": "Couldn't read saved data on this device.",
+  "@dataLoadFailed": {},
+  "milestoneOptions": "Milestone options",
+  "@milestoneOptions": {},
+  "milestoneRename": "Rename",
+  "@milestoneRename": {},
+  "milestoneRenameTitle": "Rename milestone",
+  "@milestoneRenameTitle": {},
+  "navCoachShort": "AI Coach",
+  "@navCoachShort": {},
+  "discardTitle": "Discard changes?",
+  "@discardTitle": {},
+  "discardMessage": "Your edits in this form haven't been saved.",
+  "@discardMessage": {},
+  "discardConfirm": "Discard",
+  "@discardConfirm": {},
+  "keepEditing": "Keep editing",
+  "@keepEditing": {}
 }

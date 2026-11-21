@@ -68,23 +68,56 @@ disabled when `APP_ENV=production`.
 Uvicorn access logs are disabled (they include query strings); our own request log
 replaces them.
 
-## 4. Mobile — feature-first Flutter [Implemented foundation]
+## 4. Mobile — feature-first Flutter [Implemented: Phase 01 foundation + Phase 02 UI]
 
 ```
 lib/
-  app/        MaterialApp.router, GoRouter (AppRoutes)
-  core/       config · network · theme · l10n · widgets · app_info
-  features/   <feature>/{data, application, presentation}
+  app/        MaterialApp.router, GoRouter (AppRoutes), app shell (bottom nav / rail)
+  core/       config · network · theme · l10n · preferences · time · ui (component library)
+  features/   <feature>/{domain, data, application, presentation} + <feature>.dart (public API)
 ```
 
-- **State:** Riverpod 2 (`Notifier`, `FutureProvider`). Theme mode and locale are
-  `Notifier`s (in-memory in Phase 01; persisted once local storage lands).
-- **Routing:** GoRouter, single route in Phase 01.
+Features (Phase 02): `onboarding`, `today`, `planner`, `goals`, `habits`, `coach`,
+`insights`, `profile`, `notifications`, `foundation` (Phase 01 system-status screen).
+
+- **Layers:** `domain` = typed immutable models + pure rules (no widgets; only
+  `flutter/foundation` for `@immutable`);
+  `data` = repositories; `application` = Riverpod `Notifier`s / providers;
+  `presentation` = widgets only (no business logic).
+- **Feature boundaries:** a feature may import another feature **only through its public
+  barrel** `features/<name>/<name>.dart` (e.g. Today reads `planner.dart`, `habits.dart`).
+  Deep imports into another feature's folders are not allowed.
+- **State:** Riverpod 2 `Notifier`s. Theme, locale and app preferences persist through
+  `PreferencesStore` (`shared_preferences`). Time comes from `clockProvider`, so greetings,
+  "today" and streaks are testable.
+- **Routing:** GoRouter. Five tabs in a `StatefulShellRoute.indexedStack` (Today, Planner,
+  AI Coach, Insights, Profile), so each tab keeps its scroll/navigation state. Detail and
+  form screens are top-level routes pushed over the shell. Every path is in `AppRoutes`.
+  A redirect sends first launches to `/onboarding`. Back on a non-Today tab returns to Today.
+- **Local persistence (Phase 03):** tasks, goals (+ milestones) and habits (+ records)
+  are stored in SQLite through Drift (`core/data/app_database.dart`). Each feature owns a
+  repository interface (`data/*_repository.dart`) with a Drift implementation; widgets
+  never touch the database.
+  - *Read path:* `main()` opens the database and preloads a snapshot, so the first frame
+    shows real data; each controller then subscribes to its repository's `watchAll()`
+    stream, so the database is the single source of truth.
+  - *Write path:* controllers apply a change to their state immediately (responsive UI)
+    and persist it in one transaction. If the write fails, the controller reloads from the
+    database (undoing the optimistic change) and reports a `DataError`, which the shell shows
+    as a snackbar. Nothing is dropped silently.
+  - *Offline:* no network or account is involved in any local operation.
+  - *Sync-ready:* UUID primary keys, UTC `updated_at` on every row, floating local dates.
+    Cloud sync is **not** implemented (see DATABASE_SCHEMA.md, Future synchronization).
+- **AI:** `AiCoachService` interface; the only Phase 02 binding is
+  `UnavailableAiCoachService`, which makes no network calls and always reports
+  "not available yet". No AI provider SDK is present.
 - **Networking:** `ApiClient` wraps Dio, maps failures to `ApiException(kind, status, code)`.
-  No logging interceptor (bodies may contain personal data).
+  No logging interceptor (bodies may contain personal data). Only the Phase 01 status screen
+  calls the backend.
 - **Config:** `--dart-define` → `AppEnvironment` (flavor, API base URL; production must be https).
-- **Localization:** `gen-l10n` from ARB files (`en` template/fallback, `uz`, `ru`).
-- **Offline storage:** Drift/SQLite **[Deferred]** until the first offline feature.
+- **Localization:** `gen-l10n` from ARB files (`en` template/fallback, `uz`, `ru`); dates,
+  numbers and times are formatted with the active locale and the 12/24-hour preference.
+- **Offline storage:** Drift/SQLite **[Implemented, Phase 03]**.
 
 ## 5. Infrastructure [Implemented for local dev]
 
@@ -105,3 +138,22 @@ Production deployment topology **[Deferred]**.
 | 7 | Generated l10n output in `lib/l10n/generated/` (git-ignored) | No generated code in VCS | `flutter gen-l10n` required before analyze/test (CI does it) |
 | 8 | `package_info_plus` for app version | Reads the real platform version | Plugin dependency; overridden in tests |
 | 9 | Host ports bound to `127.0.0.1` for Postgres/Redis | Lets local tools connect without public exposure | Remove if host tools are not needed |
+| 10 | Phase 02 redefined as "Premium UI/UX & mobile foundation" (user instruction, 2026-11-21); former Phase 02+ shift by one | UI-first lets product flows be validated before backend domains exist | Identity/security work starts one phase later |
+| 11 | `StatefulShellRoute.indexedStack` with 5 branches; details/forms as root-level routes | Per-tab state preservation, deep-link-ready flat paths, no nested-navigator complexity | Detail screens cover the bottom bar |
+| 12 | `shared_preferences` for non-sensitive preferences only | Official Flutter plugin, tiny, enough for theme/locale/onboarding flags | Not for user content or secrets (unencrypted) |
+| 13 | In-memory prototype repositories for tasks/goals/habits | Honest prototype scope: no implied persistence or sync, no personal data written to disk | Data is lost on restart; documented in UI |
+| 14 | Cross-feature access only via public barrel files | Keeps "no feature internals" rule enforceable while Today/Insights aggregate data | Barrels must be kept small |
+| 15 | Hand-built chart widgets (bars, ring, distribution bar) | Phase 02 needs a few simple charts; avoids a chart dependency | Fewer chart types than a library |
+| 16 | Platform system fonts (Roboto / SF Pro) | Full Latin + Cyrillic + Uzbek Latin (Oʻ, gʻ) coverage, zero bundle size, no font download | Brand typeface deferred |
+| 17 | Light-theme `primary` = `#4F46E5`; `#6366F1` used for accents | White text on `#6366F1` is ~4.4:1 (below AA 4.5:1); `#4F46E5` gives ~6.3:1 | Brand indigo appears slightly deeper on buttons |
+| 18 | Insights computed on device from prototype data with documented formulas; no composite "Life Score" | Deterministic, explainable numbers only | Less "impressive" dashboard |
+| 19 | `NavigationRail` at width ≥ 840 dp, `NavigationBar` below | Usable on tablets / landscape without a separate layout tree | Two navigation widgets to maintain |
+| 20 | `LifeSegmentedControl` replaces Material `SegmentedButton` (Phase 02.1) | `SegmentedButton` sizes every segment to the widest label and overflowed with Russian/Uzbek at 200% text; the custom control wraps labels and keeps 48 dp targets | One more component to maintain |
+| 21 | AI Coach composer disabled while `AiCoachService.isAvailable` is false | Inputs that cannot be handled must not look functional | No local "draft" messages before the AI phase |
+| 22 | ARB placeholders listed in reading order | gen-l10n orders method parameters by metadata; alphabetical order had swapped start/end times and trend counts | Order must be preserved when editing ARB metadata (test guards it) |
+| 23 | Phase 03 redefined as "Offline-first persistence" (user instruction, 2026-11-21); Identity & Security moves to Phase 04 | Make the app useful without an account before adding identity | Account features come later |
+| 24 | Drift on SQLite (`drift_flutter`, `sqlite3` build hooks) | Type-safe queries, reactive streams, testable migrations, runs in `flutter test` | Code generation (`build_runner`); generated file is committed |
+| 25 | Optimistic controller state + transactional repository writes + database stream as source of truth | Keeps the synchronous controller/UI API from Phase 02; instant feedback; no lost writes | On failure the UI briefly shows the change before rollback |
+| 26 | Floating local dates/times, UTC instants | Planner semantics across time zones; unambiguous ordering for sync | Converting to an absolute instant needs the user's zone (later) |
+| 27 | Database in the application-support directory; no encryption yet | Private app storage; no extra native crypto dependency now | Data at rest relies on the OS sandbox and device encryption; SQLCipher to be evaluated with Phase 04 security |
+

@@ -1,11 +1,362 @@
 # Development Status
 
-_Last updated: 2026-11-21 — Phase 01 (Project Foundation)_
+_Last updated: 2026-11-21 — Phase 03 (Offline-first persistence)_
 
 Legend: **Implemented** (built, and verified where stated) · **Planned** · **Deferred** ·
 **Blocked** (cannot proceed or cannot be verified in the current environment).
 
-## Phase 01 summary
+## Phase 03 summary — Offline-first data persistence
+
+**Status: Implemented, pending acceptance.** Tasks, goals, milestones, habits and habit
+records are stored in an on-device SQLite database (Drift) and survive restarts. Everything
+works offline and without an account. Sync is not implemented. Phase 04 has not started.
+
+Scope note: the product owner redefined Phase 03 as offline persistence (2026-11-21);
+Identity & Security moved to Phase 04 (ROADMAP.md, ARCHITECTURE decision 23).
+
+### Phase 03 acceptance criteria
+
+| # | Criterion | Status | Evidence |
+|---|-----------|--------|----------|
+| 1 | Tasks survive app restarts | ✔ Tested | Close/reopen file database + startup path (`persistence_test`); UI restart test |
+| 2 | Goals survive restarts | ✔ Tested | Same restart test |
+| 3 | Milestones survive restarts | ✔ Tested | Rename/complete then reopen; progress 0.5 from stored rows |
+| 4 | Habits survive restarts | ✔ Tested | Same restart test |
+| 5 | Habit completion history persists | ✔ Tested | Records set/overwrite/clear; one row per day; streak from stored rows |
+| 6 | Analytics use persisted data | ✔ Tested | Insights after reopen: completion, habits, planned minutes from stored rows |
+| 7 | Offline operation | ✔ Tested | Full CRUD with `HttpOverrides` that fail any network use |
+| 8 | Existing UI functional | ✔ Tested | All 119 earlier tests pass against the real database |
+| 9 | Migrations tested | ✔ Tested | Reopen keeps data; newer-version DB refused untouched; missing step fails without data loss; schema = committed snapshot |
+| 10 | Flutter analyze | ✔ Passed | No issues |
+| 11 | Automated tests | ✔ Passed | **142 passed** |
+| 12 | Android debug APK | ✔ Passed | Built; `libsqlite3.so` for arm64-v8a, armeabi-v7a, x86_64; INTERNET only |
+| — | Persistence on a real device | ✔ Tested (user-authorized) | Galaxy S25 Ultra, Android 17: task, habit record and goal created in the app; force-stop → cold start (new process) → task, habit "done today" and "1 active goal" restored. Milestone not re-opened after restart (session interrupted by a phone call; covered by automated tests) |
+| — | iOS | ⛔ Blocked | Windows host |
+
+### Phase 03 on-device test (2026-11-21)
+
+| Check | Result |
+|-------|--------|
+| Install | ✔ `--no-streaming`, ~2 min this time |
+| First launch | ✔ empty database (Phase 02 data was in memory only), app in Uzbek (device locale) |
+| Create task / habit + mark done / goal + milestone via UI | ✔ (one Save tap was lost when another app came to the foreground; repeated after returning) |
+| Force-stop → cold start (PID 22015 → 28588, 1.2 s) | ✔ task, habit record (1/1) and active goal present |
+| Database file | ✔ `files/lifepilot.sqlite`, 64 KB, mode `-rw-------` (app-only) |
+| LifePilot log (own PID) | ✔ 0 errors |
+| Phone reboot, airplane mode | ◐ left to the user (no device settings changed) |
+
+Findings, both **fixed** afterwards (tests: `test/features/device_findings_test.dart`, 17 cases):
+
+1. Bottom-nav label wrapped ("AI murabbiy"). The default test font hid it; the new tests
+   render with the real Roboto font in en/uz/ru at 360 and 412 dp and count line boxes.
+   They also showed Russian "Аналитика" wrapping on 360 dp phones. Fix: short bar label for
+   the coach tab ("Murabbiy" in Uzbek; full name kept as tooltip and in the rail), label
+   letter spacing 0, the same weight in both states, label text scale capped at 1.0.
+2. Back on a form discarded unsaved edits silently. Fix: `LifeDiscardGuard` on the task, goal
+   and habit forms asks "Discard changes?" (Keep editing / Discard); untouched forms and
+   Save close directly.
+
+Verified on the phone (21:04 build): coach tab shows "Murabbiy" on one line and all tabs
+align; data survived the app update (including the user's own later edits); the discard
+prompt appears on Back and discarding saves nothing.
+
+3. Found in the same check: at the end of a form, the last button could sit under the
+   3-button navigation (the edge-to-edge change removed the system scrim, and full-screen
+   forms did not add the system inset). Fix: `LifeScrollBody` adds the bottom system inset
+   (tab screens already have it removed by the shell, so no double padding); regression test
+   uses an 80 dp inset and fails without the fix. Mid-scroll, content still passes behind the
+   transparent system bar by design.
+
+After the fixes: `flutter analyze` clean, `flutter test` **161 passed**, debug APK built.
+The inset fix (3) was verified on the phone (21:11 build): at the end of the task form the Save
+button ends at y≈2068 px, above the navigation bar (starts at y=2205 px); Back on an untouched
+form closes without a prompt; LifePilot log: 0 errors. (USB link was unreliable until the cable
+was replaced; the new cable installed the APK in 17 s.)
+
+### Phase 03 implementation
+
+- **Database:** `core/data/app_database.dart`: 5 tables, CHECK constraints, FKs with
+  cascade, unique keys (`habit_id, record_date`; `goal_id, sort_order`), 3 indexes,
+  `PRAGMA foreign_keys = ON`, schema v1 + snapshot `drift_schemas/app_database/drift_schema_v1.json`.
+- **Repositories:** `DriftTaskRepository` (CRUD, by date, range/week, upcoming, watch),
+  `DriftGoalRepository` (goal + milestones in one transaction, watch over both tables),
+  `DriftHabitRepository` (habit rows, upsert-on-conflict records, watch).
+- **Controllers:** shared `PersistedListController`: database stream = source of truth;
+  optimistic update + transactional write; reload + `DataError` on failure; stream ignored
+  while writes are in flight (fixed a stale-emission race found by tests).
+- **Startup:** `app/bootstrap.dart` opens the DB and preloads a snapshot; on read failure
+  the app starts empty, shows "Couldn't read saved data", and leaves the file untouched.
+- **UI:** storage pill now says "Saved on this device · works offline" (sheet explains no
+  sync/backup); Profile privacy text updated; milestone rename/delete menu added; deletes
+  awaited before confirmation snackbars; storage errors shown as snackbars.
+- **Ids:** UUID v4 for all records (replaced prototype ids).
+
+### Phase 03 checks executed (this session)
+
+| Command | Result |
+|---------|--------|
+| `flutter pub get` | ✔ |
+| `dart run build_runner build` · `dart run drift_dev make-migrations` | ✔ generated code + v1 snapshot |
+| `dart format .` | ✔ (generated file formatted) · check: 0 changes |
+| `flutter analyze` | ✔ No issues found |
+| `flutter test` | ✔ **142 passed** (119 existing + 23 new) |
+| `flutter build apk --debug` | ✔ built; SQLite native libraries bundled; permissions: INTERNET only |
+
+### Phase 03 dependencies
+
+Runtime: `drift` 2.35.4, `drift_flutter` 0.3.1 (bundles SQLite via `sqlite3` 3.9.1 build
+hooks), `path_provider` 2.1.6 (declared; was transitive). Dev: `drift_dev` 2.35.3,
+`build_runner` 2.17.1, `sqlite3` (raw access in migration tests).
+
+### Phase 03 known issues & limitations
+
+1. No encryption at rest (OS sandbox + device encryption only); SQLCipher to be evaluated in Phase 04.
+2. Android Auto Backup is enabled by default and may include the database in the user's
+   Google backup; decide and document in Phase 04 (privacy).
+3. No sync, export or account-level deletion yet; uninstall/clear storage removes data.
+4. Deletions are hard deletes; sync will need tombstones (`deleted_at`) via a migration.
+5. Habit "archived" status exists in the schema but is not exposed in the UI.
+6. Coach messages remain in memory by design (coach not connected).
+7. Existing Phase 02 installs start with an empty database: in-memory data was never stored.
+8. Debug APK is ~235 MB (debug + 3 ABIs + SQLite); release builds will be much smaller.
+9. Not verified on a physical device in this phase.
+
+---
+
+## Phase 02.2 summary — Official app icon, branding & native splash
+
+**Status: Implemented, pending acceptance.** The approved Life Ascend — Variant 3 icon
+(1254×1254 source) is used for Android legacy + adaptive + themed icons, the iOS AppIcon
+set, and a branded native splash. App behaviour, IDs and signing are unchanged.
+Phase 03 has not started.
+
+### Phase 02.2 acceptance criteria
+
+| Criterion | Status | Evidence |
+|-----------|--------|----------|
+| Selected Life Ascend icon is used | ✔ Passed | Source = approved 1254×1254 PNG (SHA-256 `ba8c00b8…`), unchanged after generation; older 556 px image discarded |
+| Android launcher icons generated | ✔ Passed | `mipmap-*dpi/ic_launcher.png` 48–192 px, opaque |
+| Android adaptive icons configured | ✔ Passed | `mipmap-anydpi-v26/ic_launcher.xml`: background + foreground (inset 0%) + monochrome; layers 108–432 px |
+| iOS AppIcon assets generated | ✔ Passed (assets only) | 20 sizes incl. 1024; all RGB without alpha. **iOS build not verified (Windows)** |
+| Premium native splash configured | ✔ Passed | Android ≤11 layer-list + Android 12 `windowSplashScreen*` (light/dark); iOS LaunchScreen + images (light/dark) |
+| Display name "LifePilot AI" | ✔ Passed | Android `android:label`; iOS `CFBundleDisplayName` and `CFBundleName` |
+| No unnecessary white borders | ✔ Passed | Programmatic check of 75 PNGs: 0 white corners, 0 unexpected transparency |
+| Existing functionality intact | ✔ Passed | `flutter test` → 119 passed (incl. 3 system-bar tests) |
+| Flutter analyze passes | ✔ Passed | No issues found |
+| Android debug APK builds | ✔ Passed | Built; manifest: `ai.lifepilot.lifepilot`, label "LifePilot AI", INTERNET only |
+
+### Phase 02.2 checks executed (this session)
+
+| Command | Result |
+|---------|--------|
+| `dart run tool/branding/generate_brand_assets.dart` | ✔ tile 1207×1204 inside 23–26 px white canvas; background fit RMS 7.7; recomposite RMS 6.5 (0–255); sparkle 0.321 / figure 0.242 < 0.333 mask radius |
+| `dart run flutter_launcher_icons` (0.14.4) | ✔ Android + iOS (web/windows/macos intentionally skipped) |
+| `dart run flutter_native_splash:create` (2.4.8) | ✔ Android + iOS |
+| `flutter pub get` · `dart format .` | ✔ · 0 changed |
+| `flutter analyze` | ✔ No issues found |
+| `flutter test` | ✔ **116 passed** |
+| `flutter build apk --debug` | ✔ built; icon/splash resources present; `assets/branding` not bundled |
+| Physical phone / emulator / iOS | Not used / not available |
+
+### Phase 02.2 known issues
+
+1. `flutter_launcher_icons` 0.14.4 rewrites `ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS`
+   in `project.pbxproj` to `AppIcon` (invalid value); reverted. Re-check after each regeneration.
+2. `flutter_native_splash` re-indents `Info.plist`; reverted to keep diffs minimal.
+3. Faint fill streaks are possible in the extreme corners of the 1024 master (corner fill);
+   they fall inside every platform mask and are not visible on device.
+4. The adaptive background is a fitted gradient (RMS 7.7/255 from the original), so it is
+   very close to, but not pixel-identical with, the original gradient.
+5. On the dark splash (`#0B1020`) the lavender ribbon shading reads cooler/greyer than on indigo.
+6. Not yet seen on a real launcher, Android 12+ splash or iOS device.
+
+### Phase 02.2 on-device test (Galaxy S25 Ultra, Android 17 / API 37, user-authorized)
+
+| Check | Result |
+|-------|--------|
+| Install debug APK | ✔ after one retry: first transfer corrupted over USB (`INSTALL_PARSE_FAILED_NO_CERTIFICATES … digest did not verify`; local APK verified OK with `apksigner`); `--no-streaming` succeeded (USB at ~0.4 MB/s) |
+| Native splash (light) | ✔ `#4F46E5`, Life Ascend symbol, soft ribbon fade |
+| Today screen | ✔ renders correctly; cold start 944 ms (debug) |
+| App log (own process only) | ✔ no crashes/exceptions |
+| Launcher icon, themed icon, dark splash | ◐ Not captured (home screen not screenshotted for privacy; system dark mode not changed) — user to verify |
+| **Bug found:** grey band under bottom navigation (3-button nav) | ✔ Fixed: edge-to-edge + transparent, scrim-free system bars (`core/theme/app_system_ui.dart`); 3 tests added → **119 passed** |
+
+### Phase 02.2 dependencies
+
+Dev-only (not shipped in the app): `image` 4.13.1 (generator script),
+`flutter_launcher_icons` 0.14.4, `flutter_native_splash` 2.4.8.
+
+---
+
+## Phase 02.1 summary — UI/UX refinement & real-device QA follow-up
+
+**Status: Implemented, pending acceptance.** Refinements from the Galaxy S25 Ultra review
+are in place; storage architecture is unchanged (tasks/goals/habits still in memory).
+Phase 03 has not started. The review screenshots were not available in this session;
+work followed the written findings.
+
+### Phase 02.1 acceptance criteria
+
+| Criterion | Status | Evidence |
+|-----------|--------|----------|
+| Planner has no duplicate primary task action | ✔ Passed | Test: exactly one "Add task" (FAB) on Planner; Goals/Habits likewise |
+| Profile language selector is compact and functional | ✔ Passed | Test: one row → sheet → ru/uz/system; UI updates immediately; persisted |
+| AI unavailable state is clear and non-misleading | ✔ Passed | Test: "not connected" state + badge, composer/send/voice disabled, prompts not sendable |
+| Insights has a meaningful first-use action | ✔ Passed | Test: "Plan a task" → task form, "Start a habit" → habit form |
+| Today has improved visual hierarchy | ✔ Passed (visual: off-device previews) | Tests: first-use CTA, priorities card with rank + check; previews in `docs/previews/phase-02.1/` |
+| Localization remains correct | ✔ Passed | 312 keys × en/uz/ru, no missing keys, no hard-coded strings; placeholder-order tests |
+| Light and dark themes consistent | ✔ Passed | Contrast/tap-target/label guidelines on 5 screens × 2 themes |
+| All automated tests pass | ✔ Passed | `flutter test` → **116 passed** (86 existing + 30 new) |
+| Flutter analyze reports no issues | ✔ Passed | No issues found; no suppressions |
+| Android debug APK builds | ✔ Passed | `app-debug.apk`; permissions: INTERNET only |
+
+### Phase 02.1 bugs found and fixed
+
+1. **Swapped values in localized messages** (present since Phase 02): the ARB generator
+   listed placeholders alphabetically, so `timeRange` showed "11:30 – 10:00" and the
+   Insights trend / daily review swapped their numbers. Placeholders now follow reading
+   order; `test/core/l10n/messages_test.dart` + a rendered-value widget test guard it.
+2. **Overflow with long translations at 200% text** (Russian/Uzbek on 320 dp and S25 Ultra
+   widths): Material `SegmentedButton` cannot wrap labels → replaced by `LifeSegmentedControl`.
+3. **Tap targets under 48 dp**: compact/comfortable segmented density (40/44 dp) → 48 dp.
+4. **Crash in Profile name dialog**: text controller disposed during the dialog's exit
+   animation → dialog now owns and disposes its controller.
+
+### Phase 02.1 tests changed (behavior changed by design)
+
+- Language test now drives the new sheet (same assertions on ru/uz UI text, plus
+  persistence and "system default" restore).
+- AI Coach test now asserts the unavailable state (nothing can be sent) instead of the old
+  "send then show unavailable error" flow, which no longer exists.
+
+### Phase 02.1 checks executed (this session)
+
+| Command | Result |
+|---------|--------|
+| `flutter pub get` | ✔ (no dependency changes) |
+| `flutter gen-l10n` | ✔ 312 keys (9 unused removed, 26 added/shortened) |
+| `dart format --output=none --set-exit-if-changed lib test` | ✔ 0 changed |
+| `flutter analyze` | ✔ No issues found |
+| `flutter test` | ✔ **116 passed** |
+| `flutter build apk --debug` | ✔ built; `apkanalyzer` permissions: INTERNET only |
+| Off-device previews (Roboto, 412×891 @3×, test-seeded data) | ✔ 10 PNGs in `docs/previews/phase-02.1/` |
+| Physical phone / emulator | Not used (no authorization; emulator needs 12 GB free disk) |
+
+### Phase 02.1 remaining limitations
+
+1. No on-device visual verification this session; previews are off-device renders.
+2. TalkBack / VoiceOver not tested on hardware (automated semantics guidelines only).
+3. Today's schedule still lists tasks that also appear in the priorities card (by design:
+   priorities is a top-3 view of the same day).
+4. Preference controls in onboarding still use chips for language/week start (fits; Profile
+   uses sheets).
+5. Tasks, goals and habits remain in-memory prototypes (unchanged; persistence is Phase 04/05).
+
+---
+
+## Phase 02 summary — Premium UI/UX & Mobile Foundation
+
+**Status: Implemented, pending acceptance.** All planned screens, the design system and
+the component library exist; navigation, light/dark themes and en/uz/ru localization work;
+forms work within their documented prototype scope. `flutter analyze` is clean, 86 tests
+pass, and the Android debug APK builds. Not yet verified: running the app on an emulator
+(blocked by disk space), iOS (needs macOS), screen reader checks on a device.
+Phase 03 has not started.
+
+Scope note: the product owner redefined Phase 02 as UI/UX (2026-11-21). The previous
+Phase 02 (Identity & Security) is now Phase 03 — see ROADMAP.md and ARCHITECTURE decision 10.
+
+### Phase 02 quality gate
+
+| Criterion | Status | Evidence |
+|-----------|--------|----------|
+| All planned screens exist | ✔ Passed | Onboarding, Today, Planner (day/week, form, detail), Goals (list, form, detail), Habits (list, form, detail), AI Coach, Insights, Profile & settings, Notifications, System status |
+| Navigation works | ✔ Passed | Widget tests: 5 tabs, state kept per tab, back → Today, rail ≥ 840 dp, deep link to unknown id → "Not found" |
+| Light mode / dark mode | ✔ Passed | Widget tests: switch, system follow, persisted + restored; contrast unit test + `textContrastGuideline` (both themes) |
+| Localization works | ✔ Passed | 295 keys × en/uz/ru; tests: dynamic switch ru/uz, Russian device locale + localized date, fallback for `de`, restore stored language |
+| Reusable design system exists | ✔ Passed | `core/theme` tokens + `core/ui` (20 components); docs/DESIGN_SYSTEM.md |
+| Consistent premium appearance | ◐ Unverified visually | Built only from tokens/components; no screenshots on a real screen this session (see Blockers) |
+| Forms work within prototype scope | ✔ Passed | Task/goal/habit validation tests (unit + widget); create/edit/delete/undo flows |
+| No known critical UI bugs | ✔ Passed | 200% text on 320×568, 800×360, 1024×1366 — no overflow exceptions on any tab or onboarding |
+| Flutter analysis passes | ✔ Passed | `flutter analyze` → No issues found (no suppressions added) |
+| Relevant automated tests pass | ✔ Passed | `flutter test` → 86 passed |
+| Android debug APK builds | ✔ Passed | `flutter build apk --debug` → `app-debug.apk`; permissions: INTERNET only |
+
+### Phase 02 blockers / unverified
+
+| Item | Status | Reason |
+|------|--------|--------|
+| Run on Android emulator, visual review, screenshots | ⛔ Blocked | AVD `Medium_Phone_API_37.0` needs 12 GB free; 7.5 GB available on C: |
+| iOS build/run | ⛔ Blocked | Windows host |
+| TalkBack / VoiceOver review | ◐ Unverified | Automated guideline tests only |
+| RTL layout | ◐ Unverified | Directional paddings used; no RTL locale yet |
+
+### Phase 02 checks executed (2026-11-21, this session)
+
+| Command | Result |
+|---------|--------|
+| `flutter pub get` | ✔ (added `shared_preferences` ^2.5.6) |
+| `flutter gen-l10n` | ✔ 295 keys, en/uz/ru |
+| `dart format --output=none --set-exit-if-changed lib test` | ✔ 0 changed |
+| `flutter analyze` | ✔ No issues found |
+| `flutter test` | ✔ **86 passed** (unit: preferences, time, routes, theme, validation, controllers, streaks, insights, coach; widget: onboarding, navigation, theme, language, Today, forms, habits, coach, insights, system status, responsive, accessibility guidelines, reduced motion) |
+| `flutter build apk --debug` | ✔ built (Gradle auto-installed CMake 3.22.1 — accepted license) |
+| APK manifest (`apkanalyzer`) | ✔ INTERNET (+ Android internal receiver permission) only |
+| Backend checks | Not re-run — no backend changes in Phase 02 (last run: Phase 01, 26/26) |
+
+### Phase 02 implemented features
+
+- **Design system:** LifePilot palette as semantic tokens (`AppColors` → `ColorScheme`,
+  `LifeColors`, `StatusColors`), typography, 8-pt spacing, radius, elevation, shadow,
+  size and motion tokens; reduced-motion aware page transitions.
+- **Components (`core/ui`):** buttons, text/picker fields, card + entrance, progress ring,
+  stat card, task/habit tiles, goal card, section header, empty/loading/error states,
+  notice, bottom navigation + rail, date selector, badges, confirmation dialog, snackbar,
+  not-available sheet, bar + distribution charts, responsive bodies.
+- **Navigation:** GoRouter `StatefulShellRoute.indexedStack` with five tabs; flat,
+  deep-link-ready detail/form routes; onboarding redirect; back-to-Today behavior.
+- **Onboarding:** welcome, interests, how-it-helps (personalized focus), preferences
+  (language, theme, week start, wake-up and review times); skippable; no permissions asked.
+- **Today:** time-based greeting (+ name), localized date, progress ring, top-3 priorities,
+  chronological schedule, habit checklist, activity summary (recorded data only),
+  transparent AI placeholder, quick actions (3 working, 2 honest "later" sheets), goals entry.
+- **Planner:** day/week views, week strip + date picker + "Today", task cards with
+  priority/category, completion with feedback, add/edit form, detail with delete + Undo.
+- **Goals:** active/completed, categories, target dates, milestones, milestone-based
+  progress only, explicit "achieved" (never automatic).
+- **Habits:** checklist, weekly history (done / missed / not recorded / not scheduled /
+  upcoming), streaks, creation form with weekdays; supportive copy and colors.
+- **AI Coach:** identity header, bubbles, composer, voice placeholder, suggested prompts,
+  loading/error/empty states; `AiCoachService` abstraction; no AI calls, no fake replies.
+- **Insights:** daily completion, weekly chart, trend, habit consistency, goal progress,
+  time distribution, life balance, daily/weekly review — documented formulas, no life score,
+  empty state without data, no demo data.
+- **Profile & settings:** display name, avatar placeholder, language, theme, review
+  reminder (stored preference only), week start, time format, review/wake times; privacy
+  and legal placeholders clearly labeled; version; System status (Phase 01 backend check).
+- **Persistence:** non-sensitive preferences via `shared_preferences`; tasks/goals/habits/
+  coach messages in memory only (documented lifecycle).
+
+### Phase 02 known issues & technical debt
+
+1. Prototype data is lost on app restart (by design until Phase 04/05 persistence).
+2. No visual QA on a real screen yet (emulator blocked by disk space).
+3. A few component-internal literal sizes remain (e.g. day-cell 36 dp, rank badge 28 dp,
+   avatar radius 18) — candidates for `AppSizes` tokens.
+4. Daily review reminder and wake-up time are stored but unused until notifications exist.
+5. Dependencies with newer majors (riverpod 3, go_router 18, package_info_plus 10 — the
+   latter also triggers the Gradle KGP warning) deferred.
+6. Today's "Priorities" and "Schedule" can list the same task (priorities is a top-3 view).
+7. The debug APK is ~200 MB (debug build with all ABIs; release builds are far smaller).
+
+### Phase 02 dependency changes
+
+Added `shared_preferences: ^2.5.6` (official Flutter plugin; non-sensitive preferences).
+No chart, font, AI or analytics packages were added.
+
+---
+
+## Phase 01 summary (complete)
 
 **Status: Complete, pending acceptance.** The backend runs in Docker against real PostgreSQL and
 Redis, the mobile app passes format, analyze and tests, and an Android debug APK builds. Open
@@ -177,8 +528,7 @@ package_info_plus 10, flutter_lints 6); upgrading is deliberately left for a lat
 
 ## Next steps
 
-1. Optional: `flutter run` on an Android emulator with
-   `--dart-define=API_BASE_URL=http://10.0.2.2:8000` and confirm "Connected", theme and
-   language switching by hand.
-2. Review the working tree and make the first commit (not done; needs approval).
-3. Request Phase 01 acceptance. Phase 02 has not started.
+1. Verify persistence on a device: create a task, goal (with milestones) and habit; force-stop
+   the app; reopen; reboot the phone; reopen (with your permission I can run this over USB).
+2. Review the working tree and commit Phases 02–03 (not done; needs approval).
+3. Request Phase 03 acceptance. Phase 04 (Identity & Security) has not started.

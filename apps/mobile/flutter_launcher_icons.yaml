@@ -1,0 +1,27 @@
+# App icons — generated from version-controlled brand assets.
+# Regenerate:  dart run tool/branding/generate_brand_assets.dart && dart run flutter_launcher_icons
+# See docs/DESIGN_SYSTEM.md → "Brand assets".
+flutter_launcher_icons:
+  image_path: "assets/branding/lifepilot_icon_1024.png"
+
+  android: "ic_launcher"
+  min_sdk_android: 21
+  adaptive_icon_background: "assets/branding/android_adaptive_background.png"
+  adaptive_icon_foreground: "assets/branding/android_adaptive_foreground.png"
+  # The foreground already places the artwork inside the 72 dp safe zone, so the
+  # package's default 16% inset would shrink it twice.
+  adaptive_icon_foreground_inset: 0
+  # Android 13+ themed icon: the foreground is white + alpha, which is exactly the
+  # alpha-only shape a monochrome layer needs.
+  adaptive_icon_monochrome: "assets/branding/android_adaptive_foreground.png"
+
+  ios: true
+  # App Store icons must be opaque; the master has no alpha channel.
+  remove_alpha_ios: true
+
+  web:
+    generate: false
+  windows:
+    generate: false
+  macos:
+    generate: false

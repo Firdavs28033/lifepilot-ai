@@ -1,22 +1,28 @@
 # Roadmap
 
 Phases are sequential. A phase starts only after the previous one is accepted.
-Scope beyond Phase 01 is **Planned** and may change.
+Scope beyond the current phase is **Planned** and may change.
+
+_2026-11-21: Phase 03 was redefined as Offline-First Persistence; Identity & Security moved to Phase 04 and later phases shifted._
+
+_2026-11-21: Phase 02 was redefined as Premium UI/UX by the product owner; the former
+Phase 02 (Identity & Security) and later phases moved down by one._
 
 | Phase | Name | Scope (summary) | Status |
 |-------|------|-----------------|--------|
-| 01 | Project Foundation | Monorepo, FastAPI + Flutter foundations, health/info, themes, l10n, Docker, CI, docs | **In progress** — see DEVELOPMENT_STATUS |
-| 02 | Identity & Security | User model, registration/login, Argon2id, short-lived access + rotating refresh tokens, secure mobile token storage, rate limiting, sessions, account deletion skeleton | Planned |
-| 03 | Core Planning | Tasks, daily/weekly planner, local offline storage (Drift), sync design | Planned |
-| 04 | Goals & Habits | Goal hierarchy, habit tracking, streaks (deterministic) | Planned |
-| 05 | Journal & Focus | Activity journal (verified vs user-reported), focus timer | Planned |
-| 06 | Analytics | Deterministic life analytics, life balance | Planned |
-| 07 | AI Foundation | Provider-independent LLM gateway, consent & processing policy, AI daily/weekly review, user-controlled AI memory | Planned |
-| 08 | AI Coach & Voice | AI Life Coach, voice assistant | Planned |
-| 09 | Integrations | Calendar integrations (explicit consent), health data | Planned |
-| 10 | Finance & Wellbeing | Personal finance, health & wellbeing | Planned |
-| 11 | Social & Monetization | Social accountability, freemium subscriptions | Planned |
-| 12 | Web Client | Nuxt/Vue web app | Deferred |
+| 01 | Project Foundation | Monorepo, FastAPI + Flutter foundations, health/info, themes, l10n, Docker, CI, docs | **Complete** (2026-11-21) |
+| 02 | Premium UI/UX & Mobile Foundation (+ 02.1 refinement, 02.2 branding) | Design system, components, navigation, all screens, app icon, splash | **Implemented** (pending acceptance) |
+| 03 | Offline-First Persistence | SQLite/Drift local database for tasks, goals, milestones, habits and records; migrations; offline operation; sync-ready ids | **In progress** |
+| 04 | Identity & Security | User model, registration/login, Argon2id, short-lived access + rotating refresh tokens, secure mobile token storage, rate limiting, sessions, account deletion skeleton, local DB encryption review | Planned |
+| 05 | Sync & Planning APIs | Backend task/goal/habit APIs and two-way sync of the local database | Planned |
+| 06 | Journal & Focus | Activity journal (verified vs user-reported), focus timer | Planned |
+| 07 | Analytics | Deterministic life analytics, life balance | Planned |
+| 08 | AI Foundation | Provider-independent LLM gateway, consent & processing policy, AI daily/weekly review, user-controlled AI memory | Planned |
+| 09 | AI Coach & Voice | AI Life Coach (behind the `AiCoachService` interface), voice assistant | Planned |
+| 10 | Integrations | Calendar integrations (explicit consent), health data | Planned |
+| 11 | Finance & Wellbeing | Personal finance, health & wellbeing | Planned |
+| 12 | Social & Monetization | Social accountability, freemium subscriptions | Planned |
+| 13 | Web Client | Nuxt/Vue web app | Deferred |
 
 Cross-cutting, every phase: tests, security review, localization (en/uz/ru),
 documentation updates, `DEVELOPMENT_STATUS.md`.

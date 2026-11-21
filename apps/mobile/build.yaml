@@ -1,0 +1,12 @@
+# Drift code generation and schema snapshots for migration tests.
+#   dart run build_runner build            → lib/core/data/app_database.g.dart
+#   dart run drift_dev make-migrations     → drift_schemas/ + test/drift/ (after a schema change)
+targets:
+  $default:
+    builders:
+      drift_dev:
+        options:
+          databases:
+            app_database: lib/core/data/app_database.dart
+          schema_dir: drift_schemas/
+          test_dir: test/drift/

@@ -53,16 +53,38 @@ docker-compose.yml      Local development stack only
   Secrets are `SecretStr`. Use `get_app_settings` as the FastAPI dependency.
 
 ### Mobile (`apps/mobile`)
-- **Feature-first:** `lib/features/<feature>/{data,application,presentation}`;
-  shared code in `lib/core`. Features must not import other features' internals.
+- **Feature-first:** `lib/features/<feature>/{domain,data,application,presentation}`;
+  shared code in `lib/core`. A feature may use another feature **only through its public
+  barrel** `features/<name>/<name>.dart` — never deep imports.
+- Material/Cupertino come from `package:material_ui` / `package:cupertino_ui`
+  (`package:flutter/material.dart` is deprecated in Flutter ≥ 3.47).
+- UI is built from the component library `core/ui/ui.dart` (`Life*` widgets). Add a
+  component there instead of duplicating UI in features.
 - State: Riverpod (`Notifier`/`AsyncNotifier`/providers). No global singletons.
-- Navigation: GoRouter; every path is declared in `AppRoutes`.
+  "Now" comes from `clockProvider`; preferences from `PreferencesStore` (non-sensitive only).
+- Navigation: GoRouter; every path is declared in `core/routing/app_routes.dart` (`AppRoutes`).
+- Tasks, goals, milestones and habits (+ records) are stored **on device** in SQLite via
+  Drift (`core/data/app_database.dart`). Widgets never touch the database: use the feature
+  repositories (`data/*_repository.dart`) through the controllers. Never claim sync or
+  backup; neither exists yet.
+- Schema changes: bump `schemaVersion`, add an additive step in `_migrateFrom`, run
+  `dart run build_runner build`, `dart format .`, `dart run drift_dev make-migrations`, and
+  add a migration test. Never drop or reset user data; never seed demo data into the
+  user's database.
+- AI: only through `AiCoachService`; Phase 02 binding is `UnavailableAiCoachService`.
+  Never simulate AI answers. Never show fabricated data or un-documented scores.
+- Motion: durations via `AppMotion.duration(context, …)` (honors reduced motion).
 - Networking: only through `ApiClient` (Dio). UI never sees `DioException`.
 - Styling: only tokens from `core/theme` (`AppSpacing`, `AppColors`, `StatusColors`,
   `Theme.of(context)`). No raw hex colors or magic paddings in features.
 - Every user-visible string goes in `lib/l10n/app_en.arb` **and** `app_uz.arb`,
   `app_ru.arb`. English is the template and fallback. Uzbek uses Latin script.
 - Config via `--dart-define` (`AppEnvironment`). Never embed secrets in the app.
+- Brand assets: never edit generated icons/splash by hand and never modify
+  `assets/branding/lifepilot_icon_source.png`. Regenerate with
+  `tool/branding/generate_brand_assets.dart` + `flutter_launcher_icons` +
+  `flutter_native_splash` (see `assets/branding/README.md`). Do not change the
+  application ID / bundle identifier or signing configuration.
 
 ## 5. Testing requirements
 
@@ -72,6 +94,7 @@ docker-compose.yml      Local development stack only
 - Run before claiming done:
   - Backend: `ruff check .` · `ruff format --check .` · `pytest`
   - Mobile: `dart format --output=none --set-exit-if-changed lib test` · `flutter analyze` · `flutter test`
+    (after editing Drift tables: `dart run build_runner build` first)
   - Infra: `docker compose config --quiet`
 - **Never claim a check passed unless it was actually run in this session.**
   If a tool is unavailable, report the check as *unverified* or *blocked*.
