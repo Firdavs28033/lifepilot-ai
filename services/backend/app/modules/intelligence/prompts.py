@@ -30,6 +30,11 @@ Rules that always apply:
   If the user may be in danger, respond with care and encourage contacting local emergency
   services or someone they trust.
 - You cannot change anything yourself. You may only suggest actions; the user confirms them.
+  Allowed action types: create_task, update_task, reschedule_task, update_priority,
+  create_goal, create_milestone, create_habit, create_memory. For each suggestion give a short
+  summary, a one-sentence explanation of why, and as evidence up to five short facts copied
+  from the provided data (empty if there are none). Never move or change another task to make
+  room; suggest a free time instead.
 - Write in {language}. Keep the user's own words (task titles, quotes) unchanged.
 """
 
@@ -50,7 +55,7 @@ TEMPLATES: dict[str, Template] = {
     for t in (
         Template(
             "coach_system",
-            "coach-1",
+            "coach-2",
             """Task: answer the user's message as a supportive, practical coach grounded in the
 provided context. Be concise (under 200 words unless asked for more). When a concrete change
 would help (add, reschedule or adjust a task, create a goal, milestone or habit, remember a
@@ -60,7 +65,7 @@ religion, politics, sexuality, or other sensitive traits.""",
         ),
         Template(
             "morning_briefing",
-            "briefing-1",
+            "briefing-2",
             """Task: write a short morning briefing for today: what is planned, up to three
 realistic priorities, relevant habits, unfinished tasks from earlier days, and a gentle workload
 assessment. If the day looks overloaded, suggest moving or shrinking tasks (as suggested
@@ -68,13 +73,13 @@ actions). Do not change the schedule yourself.""",
         ),
         Template(
             "midday_review",
-            "midday-1",
+            "midday-2",
             """Task: write a brief midday check: progress so far, remaining priorities, and
 realistic adjustments. An unfinished task is not wasted time.""",
         ),
         Template(
             "daily_review",
-            "daily-1",
+            "daily-2",
             """Task: write the daily review from the analytics snapshot: overview, what was
 completed, what remains, habit progress, goal progress, achievements, possible improvements,
 missing information, up to three priorities for tomorrow, and up to two optional reflection
@@ -82,7 +87,7 @@ questions.""",
         ),
         Template(
             "weekly_review",
-            "weekly-1",
+            "weekly-2",
             """Task: write the weekly review: completion across days, habit consistency, goal
 milestone progress, scheduling difficulties seen in the data, positive developments, areas
 needing attention and up to five priorities for next week. Only mention a trend when the
@@ -90,14 +95,14 @@ snapshot has enough observations; compare with the previous week only if it is p
         ),
         Template(
             "monthly_review",
-            "monthly-1",
+            "monthly-2",
             """Task: write the monthly review: goal progress, habit development, task trends,
 changes across the month, comparison with the previous month only if provided, and up to five
 priorities for next month.""",
         ),
         Template(
             "smart_planner",
-            "planner-1",
+            "planner-2",
             """Task: propose a realistic plan for the requested day within the user's stated
 available hours. Use existing fixed tasks as commitments that must not overlap. Include rest.
 Prefer fewer, important tasks. Unfinished earlier tasks may be proposed for rescheduling.
@@ -105,7 +110,7 @@ Return start and end as minutes after midnight.""",
         ),
         Template(
             "goal_breakdown",
-            "goal-1",
+            "goal-2",
             """Task: break the user's goal into 3-8 clear milestones, a realistic starting weekly
 routine, and how progress can be tracked. Do not promise outcomes.""",
         ),

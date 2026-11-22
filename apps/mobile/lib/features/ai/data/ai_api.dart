@@ -119,15 +119,78 @@ class AiApi {
     );
   }
 
-  Future<AiProposal> confirm(String id, {String? timezone}) async => AiProposal.fromJson(
-    (await _client.sendJson(
-      'POST',
-      '/api/v1/ai/actions/$id/confirm${timezone == null ? '' : '?timezone=${Uri.encodeQueryComponent(timezone)}'}',
-    )).data,
+  static String _zone(String? timezone) =>
+      timezone == null ? '' : '?timezone=${Uri.encodeQueryComponent(timezone)}';
+
+  AiProposal _p(ApiResponse res) => AiProposal.fromJson(res.data);
+
+  /// Suggestions still waiting for a decision (any screen they came from).
+  Future<List<AiProposal>> pendingActions() async {
+    final res = await _client.sendJson('GET', '/api/v1/ai/actions');
+    return [
+      for (final p in res.raw as List<Object?>) AiProposal.fromJson(p! as Map<String, dynamic>),
+    ];
+  }
+
+  Future<AiProposal> action(String id) async =>
+      _p(await _client.sendJson('GET', '/api/v1/ai/actions/$id'));
+
+  /// The user's edits; the result is a new revision that must be validated again.
+  Future<AiProposal> editAction(
+    String id,
+    Map<String, Object?> payload, {
+    String? timezone,
+  }) async => _p(
+    await _client.sendJson(
+      'PATCH',
+      '/api/v1/ai/actions/$id${_zone(timezone)}',
+      body: {'payload': payload},
+    ),
   );
 
+  Future<AiProposal> validateAction(String id, {String? timezone}) async =>
+      _p(await _client.sendJson('POST', '/api/v1/ai/actions/$id/validate${_zone(timezone)}'));
+
+  /// Applies exactly [revision]; [idempotencyKey] makes a retried request safe.
+  Future<AiProposal> confirm(
+    String id, {
+    required int revision,
+    required String idempotencyKey,
+    String? timezone,
+  }) async => _p(
+    await _client.sendJson(
+      'POST',
+      '/api/v1/ai/actions/$id/confirm${_zone(timezone)}',
+      body: {'revision': revision, 'idempotency_key': idempotencyKey},
+    ),
+  );
+
+  Future<List<AiBatchResult>> confirmBatch(
+    List<AiProposal> proposals, {
+    required String idempotencyKey,
+    String? timezone,
+  }) async {
+    final res = await _client.sendJson(
+      'POST',
+      '/api/v1/ai/actions/batch/confirm${_zone(timezone)}',
+      body: {
+        'items': [
+          for (final p in proposals) {'id': p.id, 'revision': p.revision},
+        ],
+        'idempotency_key': idempotencyKey,
+      },
+    );
+    return [
+      for (final r in res.data['results'] as List<Object?>)
+        AiBatchResult.fromJson(r! as Map<String, dynamic>),
+    ];
+  }
+
   Future<AiProposal> reject(String id) async =>
-      AiProposal.fromJson((await _client.sendJson('POST', '/api/v1/ai/actions/$id/reject')).data);
+      _p(await _client.sendJson('POST', '/api/v1/ai/actions/$id/reject'));
+
+  Future<AiProposal> undo(String id) async =>
+      _p(await _client.sendJson('POST', '/api/v1/ai/actions/$id/undo'));
 
   Future<List<AiMemory>> memories() async {
     final res = await _client.sendJson('GET', '/api/v1/ai/memories');

@@ -108,23 +108,89 @@ class AiAccessController extends Notifier<AiAccess> {
 
 final aiAccessProvider = NotifierProvider<AiAccessController, AiAccess>(AiAccessController.new);
 
-/// Confirms or rejects a proposal. A confirmed change was written through the server's sync
-/// service, so the device pulls it right away.
+/// The device's zone as an IANA name the server understands ("today" and "now" for checks).
+/// Floating local dates mean the UTC offset is enough; half-hour zones fall back to UTC dates.
+String? aiTimezone() {
+  final offset = DateTime.now().timeZoneOffset;
+  if (offset.inMinutes % 60 != 0) return null;
+  final hours = offset.inHours;
+  // IANA "Etc/GMT" zones have inverted signs.
+  return hours == 0 ? 'UTC' : 'Etc/GMT${hours > 0 ? '-' : '+'}${hours.abs()}';
+}
+
+/// The suggestion workflow (docs/AI_ACTION_PROTOCOL.md). Every step is a separate,
+/// authenticated request made because the user tapped something; the server checks the
+/// suggestion again right before executing it, and executed changes arrive through sync.
 class AiProposalActions {
   AiProposalActions(this._ref);
 
   final Ref _ref;
 
-  Future<AiProposal> confirm(AiProposal proposal, {String? timezone}) async {
-    final result = await _ref.read(aiApiProvider).confirm(proposal.id, timezone: timezone);
-    if (result.status == 'confirmed') {
+  AiApi get _api => _ref.read(aiApiProvider);
+
+  void _sync() =>
       unawaited(_ref.read(syncControllerProvider.notifier).syncNow(userInitiated: true));
+
+  /// Checks a suggestion that is not ready (edited, conflicting, or saved while offline).
+  Future<AiProposal> validate(AiProposal p) => _api.validateAction(p.id, timezone: aiTimezone());
+
+  /// Applies the revision the user is looking at. [idempotencyKey] must stay the same when the
+  /// same tap is retried, so a lost response can never apply the change twice.
+  Future<AiProposal> apply(AiProposal p, {required String idempotencyKey}) async {
+    var current = p;
+    if (!current.ready) {
+      current = await validate(current);
+      if (!current.ready) return current; // conflict: the user decides what to change
     }
+    final result = await _api.confirm(
+      current.id,
+      revision: current.revision,
+      idempotencyKey: idempotencyKey,
+      timezone: aiTimezone(),
+    );
+    if (result.executed) _sync();
     return result;
   }
 
-  Future<AiProposal> reject(AiProposal proposal) => _ref.read(aiApiProvider).reject(proposal.id);
+  /// Saves the user's changes as a new revision and checks it.
+  Future<AiProposal> edit(AiProposal p, Map<String, Object?> changes) async {
+    final edited = await _api.editAction(p.id, changes, timezone: aiTimezone());
+    return validate(edited);
+  }
+
+  /// Applies several suggestions; each one succeeds or fails on its own.
+  Future<List<AiBatchResult>> applyAll(
+    List<AiProposal> proposals, {
+    required String idempotencyKey,
+  }) async {
+    final ready = <AiProposal>[];
+    for (final p in proposals) {
+      ready.add(p.ready ? p : await validate(p));
+    }
+    final results = await _api.confirmBatch(
+      ready,
+      idempotencyKey: idempotencyKey,
+      timezone: aiTimezone(),
+    );
+    if (results.any((r) => r.ok)) _sync();
+    return results;
+  }
+
+  Future<AiProposal> reject(AiProposal p) => _api.reject(p.id);
+
+  Future<AiProposal> undo(AiProposal p) async {
+    final result = await _api.undo(p.id);
+    _sync();
+    return result;
+  }
 }
+
+/// Suggestions waiting for a decision, for the current account (re-fetched after a switch).
+final aiPendingActionsProvider = FutureProvider.autoDispose<List<AiProposal>>((ref) {
+  ref.watch(accountControllerProvider.select((s) => s.user?.id));
+  if (!ref.watch(aiAccessProvider.select((a) => a.ready))) return const [];
+  return ref.watch(aiApiProvider).pendingActions();
+});
 
 final aiProposalActionsProvider = Provider<AiProposalActions>(AiProposalActions.new);
 

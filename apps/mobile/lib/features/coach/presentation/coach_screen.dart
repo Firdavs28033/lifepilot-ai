@@ -160,11 +160,11 @@ class _CoachScreenState extends ConsumerState<CoachScreen> {
         children: [
           for (final m in state.messages) ...[
             _Bubble(message: m),
-            for (final p in state.proposals[m.id] ?? const <AiProposal>[])
+            if (state.proposals[m.id]?.isNotEmpty ?? false)
               Padding(
                 padding: const EdgeInsets.only(bottom: AppSpacing.md),
-                child: AiProposalCard(
-                  proposal: p,
+                child: AiActionSelection(
+                  proposals: state.proposals[m.id]!,
                   onChanged: (u) => controller.updateProposal(m.id, u),
                 ),
               ),

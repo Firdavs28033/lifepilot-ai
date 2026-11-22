@@ -66,6 +66,30 @@ class AiPreferences {
   final String? consentVersion;
 }
 
+/// One problem found when a suggestion was checked against current data.
+@immutable
+class AiIssue {
+  const AiIssue(this.code, {this.withTitles = const []});
+
+  factory AiIssue.fromJson(Map<String, dynamic> j) => AiIssue(
+    j['code'] as String,
+    withTitles: [
+      for (final w in (j['with'] as List<Object?>? ?? const [])) (w! as Map)['title'] as String,
+    ],
+  );
+
+  /// overlap · duplicate · stale · entity_deleted · in_past · outside_availability
+  final String code;
+
+  /// Titles of the tasks a suggested time overlaps.
+  final List<String> withTitles;
+}
+
+/// A free slot the server found on the same day (minutes from midnight).
+typedef AiSlot = ({int start, int end});
+
+/// A suggested change. Nothing happens until the user applies it; the server then checks it
+/// again and executes it through sync (docs/AI_ACTION_PROTOCOL.md).
 @immutable
 class AiProposal {
   const AiProposal({
@@ -74,26 +98,86 @@ class AiProposal {
     required this.summary,
     required this.payload,
     required this.status,
+    this.revision = 1,
+    this.validatedRevision,
+    this.explanation,
+    this.evidence = const [],
+    this.originalPayload,
+    this.issues = const [],
+    this.alternatives = const [],
+    this.current,
+    this.edited = false,
+    this.canUndo = false,
+    this.undone = false,
     this.result,
   });
 
-  factory AiProposal.fromJson(Map<String, dynamic> j) => AiProposal(
-    id: j['id'] as String,
-    actionType: j['action_type'] as String,
-    summary: j['summary'] as String,
-    payload: Map<String, dynamic>.from(j['payload'] as Map),
-    status: j['status'] as String,
-    result: j['result'] == null ? null : Map<String, dynamic>.from(j['result'] as Map),
-  );
+  factory AiProposal.fromJson(Map<String, dynamic> j) {
+    final validation = j['validation'] as Map<String, dynamic>?;
+    return AiProposal(
+      id: j['id'] as String,
+      actionType: j['action_type'] as String,
+      summary: j['summary'] as String,
+      payload: Map<String, dynamic>.from(j['payload'] as Map),
+      status: j['status'] as String,
+      revision: j['revision'] as int? ?? 1,
+      validatedRevision: j['validated_revision'] as int?,
+      explanation: j['explanation'] as String?,
+      evidence: [for (final e in (j['evidence'] as List<Object?>? ?? const [])) e! as String],
+      originalPayload: j['original_payload'] == null
+          ? null
+          : Map<String, dynamic>.from(j['original_payload'] as Map),
+      issues: [
+        for (final i in (validation?['issues'] as List<Object?>? ?? const []))
+          AiIssue.fromJson(i! as Map<String, dynamic>),
+      ],
+      alternatives: [
+        for (final a
+            in (validation?['alternatives'] as List<Object?>? ?? const [])
+                .cast<Map<String, dynamic>>())
+          (start: a['start_minute'] as int, end: a['end_minute'] as int),
+      ],
+      current: validation?['current'] == null
+          ? null
+          : Map<String, dynamic>.from(validation!['current'] as Map),
+      edited: j['edited'] as bool? ?? false,
+      canUndo: j['can_undo'] as bool? ?? false,
+      undone: j['undone_at'] != null,
+      result: j['result'] == null ? null : Map<String, dynamic>.from(j['result'] as Map),
+    );
+  }
 
   final String id;
   final String actionType;
   final String summary;
   final Map<String, dynamic> payload;
 
-  /// pending · confirmed · rejected · expired · failed
+  /// proposed · validated · previewed · executing · executed · rejected · expired · conflict ·
+  /// failed
   final String status;
+
+  /// Each edit makes a new revision; only a validated revision can be applied.
+  final int revision;
+  final int? validatedRevision;
+  final String? explanation;
+
+  /// Facts the AI quoted from the user's data (its reasoning, not verified facts).
+  final List<String> evidence;
+  final Map<String, dynamic>? originalPayload;
+  final List<AiIssue> issues;
+  final List<AiSlot> alternatives;
+
+  /// The entity's values on the server when last checked (updates and reschedules).
+  final Map<String, dynamic>? current;
+  final bool edited;
+  final bool canUndo;
+  final bool undone;
   final Map<String, dynamic>? result;
+
+  bool get open => const {'proposed', 'validated', 'previewed', 'conflict'}.contains(status);
+  bool get ready =>
+      (status == 'validated' || status == 'previewed') && validatedRevision == revision;
+  bool get executed => status == 'executed';
 
   AiProposal withStatus(String status, [Map<String, dynamic>? result]) => AiProposal(
     id: id,
@@ -101,8 +185,39 @@ class AiProposal {
     summary: summary,
     payload: payload,
     status: status,
+    revision: revision,
+    validatedRevision: validatedRevision,
+    explanation: explanation,
+    evidence: evidence,
+    originalPayload: originalPayload,
+    issues: issues,
+    alternatives: alternatives,
+    current: current,
+    edited: edited,
+    canUndo: canUndo,
+    undone: undone,
     result: result ?? this.result,
   );
+}
+
+/// The outcome of one item in a batch confirmation.
+@immutable
+class AiBatchResult {
+  const AiBatchResult({required this.id, required this.ok, this.error, this.proposal});
+
+  factory AiBatchResult.fromJson(Map<String, dynamic> j) => AiBatchResult(
+    id: j['id'] as String,
+    ok: j['ok'] as bool,
+    error: j['error'] as String?,
+    proposal: j['proposal'] == null
+        ? null
+        : AiProposal.fromJson(j['proposal'] as Map<String, dynamic>),
+  );
+
+  final String id;
+  final bool ok;
+  final String? error;
+  final AiProposal? proposal;
 }
 
 @immutable

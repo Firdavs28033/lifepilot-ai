@@ -43,7 +43,8 @@ or `null` when the previous period had no data.
 
 Per active habit and in total, counting only days that are scheduled (weekday mask, on or after
 the start date) and not after today: `scheduled`, `done`, `missed`, `unrecorded`;
-`consistency = done ÷ scheduled`; `recorded_share = (done + missed) ÷ scheduled`.
+`consistency = done ÷ (done + missed)` (the app's Insights formula; unrecorded days are not
+counted); `recorded_share = (done + missed) ÷ scheduled`.
 `current_streak` uses the app's rule: consecutive scheduled days marked done counting back from
 today, where today not yet done does not break the streak.
 
@@ -69,4 +70,5 @@ Patterns are omitted from daily snapshots.
 
 `services/backend/tests/fixtures/analytics_shared.json` is read by both
 `tests/test_ai_analytics.py` and the app's `test/features/insights/shared_analytics_test.dart`,
-so the app's Insights and an AI review cannot disagree on completion, streaks or check-ins.
+so the app's Insights and an AI review cannot disagree on completion, streaks, check-ins or
+habit consistency. (Found on the device in Phase 06: the backend first used done ÷ scheduled.)

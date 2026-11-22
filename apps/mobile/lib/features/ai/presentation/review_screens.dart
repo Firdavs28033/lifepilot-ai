@@ -11,19 +11,11 @@ import '../application/ai_controller.dart';
 import '../data/ai_api.dart';
 import '../domain/ai_models.dart';
 import 'ai_widgets.dart';
+import 'recommendation_widgets.dart';
 
 String _lang(BuildContext context) {
   final code = Localizations.localeOf(context).languageCode;
   return const {'en', 'uz', 'ru'}.contains(code) ? code : 'en';
-}
-
-String? _timezone() {
-  // Floating local dates: the device's UTC offset is enough to pick "today" on the server.
-  final offset = DateTime.now().timeZoneOffset;
-  if (offset.inMinutes % 60 != 0) return null;
-  final hours = offset.inHours;
-  // IANA "Etc/GMT" zones have inverted signs.
-  return hours == 0 ? 'UTC' : 'Etc/GMT${hours > 0 ? '-' : '+'}${hours.abs()}';
 }
 
 String reviewTypeLabel(AppLocalizations l10n, String type) => switch (type) {
@@ -44,7 +36,10 @@ List<String> reviewFacts(AppLocalizations l10n, Map<String, dynamic> snapshot) {
   int n(Map<String, dynamic> m, String key) => m[key] as int? ?? 0;
   final tasks = part('tasks'), habits = part('habits'), goals = part('goals');
   return [
-    l10n.aiFactTasks('${n(tasks, 'completed')}', '${n(tasks, 'planned')}'),
+    if (n(tasks, 'planned') == 0)
+      l10n.aiFactNoTasks
+    else
+      l10n.aiFactTasks('${n(tasks, 'completed')}', '${n(tasks, 'planned')}'),
     if (n(tasks, 'high_priority_planned') > 0)
       l10n.aiFactHighPriority(
         '${n(tasks, 'high_priority_completed')}',
@@ -78,7 +73,7 @@ class _AiReviewsSectionState extends ConsumerState<AiReviewsSection> {
     try {
       final review = await ref
           .read(aiApiProvider)
-          .generateReview(type: type, language: _lang(context), timezone: _timezone());
+          .generateReview(type: type, language: _lang(context), timezone: aiTimezone());
       ref.invalidate(aiReviewHistoryProvider);
       if (mounted) await context.push(AppRoutes.aiReview, extra: review);
     } on Object catch (e) {
@@ -169,7 +164,7 @@ class _AiReviewScreenState extends ConsumerState<AiReviewScreen> {
           .generateReview(
             type: _review.type,
             language: _lang(context),
-            timezone: _timezone(),
+            timezone: aiTimezone(),
             force: true,
           );
       ref.invalidate(aiReviewHistoryProvider);
@@ -244,7 +239,10 @@ class _AiReviewScreenState extends ConsumerState<AiReviewScreen> {
             AppSpacing.gapMd,
             Text(l10n.aiGeneratedLabel, style: text.bodySmall),
           ],
-          for (final p in r.proposals) ...[AppSpacing.gapMd, AiProposalCard(proposal: p)],
+          if (r.proposals.isNotEmpty) ...[
+            AppSpacing.gapMd,
+            AiActionSelection(proposals: r.proposals),
+          ],
         ],
       ),
     );
@@ -269,7 +267,7 @@ class _MorningBriefingCardState extends ConsumerState<MorningBriefingCard> {
     try {
       final r = await ref
           .read(aiApiProvider)
-          .generateReview(type: 'morning', language: _lang(context), timezone: _timezone());
+          .generateReview(type: 'morning', language: _lang(context), timezone: aiTimezone());
       if (mounted) setState(() => _briefing = r);
     } on Object catch (e) {
       if (mounted) LifeSnackbar.show(context, aiErrorText(l10n, aiErrorKind(e)));
@@ -309,6 +307,11 @@ class _MorningBriefingCardState extends ConsumerState<MorningBriefingCard> {
             )
           else ...[
             Text(b.summary ?? reviewFacts(l10n, b.snapshot).join('\n'), style: text.bodyMedium),
+            if (!b.generated)
+              Padding(
+                padding: const EdgeInsets.only(top: AppSpacing.xs),
+                child: Text(l10n.aiReviewFactsOnly, style: text.bodySmall),
+              ),
             for (final p in b.section('priorities'))
               Padding(
                 padding: const EdgeInsets.only(top: AppSpacing.xs),

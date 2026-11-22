@@ -217,15 +217,16 @@ def habit_metrics(data: LifeData, period: Period, as_of: date) -> dict[str, Any]
                 "id": h["id"],
                 "title": h["title"],
                 **counts,
-                # done ÷ scheduled days so far; unrecorded days are unknown, not failures.
-                "consistency": _rate(counts["done"], counts["scheduled"]),
+                # Same formula as the app's Insights: done ÷ (done + missed). Unrecorded days
+                # are unknown and not counted (they are reported separately).
+                "consistency": _rate(counts["done"], counts["done"] + counts["missed"]),
                 "current_streak": current_streak(h, marks[h["id"]], as_of),
             }
         )
     return {
         "provenance": "user_reported",
         **totals,
-        "consistency": _rate(totals["done"], totals["scheduled"]),
+        "consistency": _rate(totals["done"], totals["done"] + totals["missed"]),
         "recorded_share": _rate(totals["done"] + totals["missed"], totals["scheduled"]),
         "habits": habits,
     }

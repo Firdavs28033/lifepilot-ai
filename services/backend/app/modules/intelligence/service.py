@@ -270,6 +270,8 @@ class IntelligenceService:
                         action.action_type,
                         action.summary,
                         raw,
+                        explanation=action.explanation,
+                        evidence=action.evidence,
                         conversation_id=conversation_id,
                         review_id=review_id,
                     )
@@ -538,6 +540,10 @@ class IntelligenceService:
             raise AiCategoryRequiredError
         today, _ = resolve_today(req.timezone)
         bundle = await builder.build("planning", as_of=req.date, budget_chars=self._budget_chars())
+        outcomes = await ActionService(self._db, self._user_id, today).outcomes()
+        if outcomes["proposed"]:
+            # Counts only, labelled inferred: acceptance is not evidence that a plan helped.
+            bundle.data["earlier_suggestions"] = {**outcomes, "provenance": "inferred"}
         request = {
             "plan_for": req.date.isoformat(),
             "available_from_minute": req.available_from,
@@ -563,7 +569,7 @@ class IntelligenceService:
         accepted, rejected = validate_day_plan(
             req.date, (req.available_from, req.available_to), bundle.life.tasks, parsed
         )
-        service = ActionService(self._db, self._user_id, today)
+        service = self.actions(req.timezone)
         proposals: list[AiActionProposal] = []
         rejected_out = [
             {"summary": out.suggested_actions[i].summary, "reason": reason}
@@ -573,7 +579,12 @@ class IntelligenceService:
             try:
                 proposals.append(
                     await service.propose(
-                        parsed[i][0], out.suggested_actions[i].summary, parsed[i][1]
+                        parsed[i][0],
+                        out.suggested_actions[i].summary,
+                        parsed[i][1],
+                        explanation=out.suggested_actions[i].explanation,
+                        evidence=out.suggested_actions[i].evidence,
+                        window=[req.available_from, req.available_to],
                     )
                 )
             except Rejected as exc:
@@ -630,8 +641,19 @@ class IntelligenceService:
     # ---- actions ----------------------------------------------------------------------------
 
     def actions(self, timezone: str | None = None) -> ActionService:
-        today, _ = resolve_today(timezone)
-        return ActionService(self._db, self._user_id, today)
+        """Action service in the user's time zone. Without one, dates are checked in UTC and
+        times of day are not (the app always sends its zone)."""
+        today, zone = resolve_today(timezone)
+        now_minute = None
+        if timezone:
+            now = datetime.now(zoneinfo.ZoneInfo(zone))
+            now_minute = now.hour * 60 + now.minute
+        return ActionService(self._db, self._user_id, today, now_minute=now_minute)
+
+    async def require_consent(self) -> None:
+        """Validating or executing AI suggestions needs current consent (not a provider)."""
+        if not self.consent_valid(await self.preferences()):
+            raise AiConsentRequiredError
 
     # ---- memories ---------------------------------------------------------------------------
 

@@ -12,9 +12,16 @@ import '../helpers/test_app.dart';
 
 /// Answers 401 token_expired while the bearer token is stale, 200 otherwise.
 class _ExpiringServer implements HttpClientAdapter {
-  _ExpiringServer({this.alwaysExpired = false, this.code = 'token_expired'});
+  _ExpiringServer({
+    this.alwaysExpired = false,
+    this.code = 'token_expired',
+    this.requireAuth = false,
+  });
 
   final bool alwaysExpired;
+
+  /// Answers 401 not_authenticated to requests without a bearer token.
+  final bool requireAuth;
   final String code;
   final List<RequestOptions> requests = [];
   final List<Object?> authHeaders = [];
@@ -28,12 +35,13 @@ class _ExpiringServer implements HttpClientAdapter {
     requests.add(options);
     authHeaders.add(options.headers['Authorization']);
     final auth = options.headers['Authorization'];
-    final expired = alwaysExpired || auth == 'Bearer stale';
+    final missing = requireAuth && auth == null;
+    final expired = alwaysExpired || auth == 'Bearer stale' || missing;
     return ResponseBody.fromString(
       jsonEncode(
         expired
             ? {
-                'error': {'code': code, 'message': 'x'},
+                'error': {'code': missing ? 'not_authenticated' : code, 'message': 'x'},
               }
             : {'ok': true},
       ),
@@ -126,6 +134,27 @@ void main() {
       await expectLater(
         _client(server, tokens).sendJson('GET', '/api/v1/users/me'),
         throwsA(isA<ApiException>()),
+      );
+      expect(server.requests, hasLength(1));
+    });
+
+    test('a restored session without an access token yet refreshes and retries once', () async {
+      // Device finding (Phase 06): the first call after a cold start went out without a
+      // token, got not_authenticated and was never retried.
+      final server = _ExpiringServer(requireAuth: true);
+      final tokens = _Tokens(token: null);
+      final res = await _client(server, tokens).sendJson('GET', '/api/v1/ai/status');
+      expect(res.data['ok'], isTrue);
+      expect(tokens.refreshes, 1);
+      expect(server.authHeaders, [null, 'Bearer fresh']);
+    });
+
+    test('a guest (no refresh token) gets the 401 without a retry', () async {
+      final server = _ExpiringServer(requireAuth: true);
+      final tokens = _Tokens(token: null, next: null);
+      await expectLater(
+        _client(server, tokens).sendJson('GET', '/api/v1/ai/status'),
+        throwsA(isA<ApiException>().having((e) => e.code, 'code', 'not_authenticated')),
       );
       expect(server.requests, hasLength(1));
     });

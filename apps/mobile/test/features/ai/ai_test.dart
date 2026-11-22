@@ -188,9 +188,10 @@ void main() {
       expect(aiErrorKind(StateError('x')), AiErrorKind.failed);
     });
 
-    test('proposal details are plain words, never raw JSON', () {
+    test('a suggestion is titled in plain words, never raw JSON', () {
       final p = AiProposal.fromJson(proposalJson('p1'));
-      expect(proposalDetails(p), ['Focus block', '2026-11-21 10:00–11:00']);
+      expect(recommendationTitle(p), 'Focus block');
+      expect(p.ready, isTrue);
     });
   });
 
@@ -395,6 +396,34 @@ void main() {
       await tapVisible(tester, find.byKey(const Key('ai-briefing-load')));
       expect(ai.generatedReviews, ['morning']);
       expect(find.text('• Call the bank before noon'), findsOneWidget);
+    });
+
+    testWidgets('a facts-only briefing says so and an empty day reads "none planned"', (
+      tester,
+    ) async {
+      // Device finding (Phase 06): the card showed "Tasks: 0 of 0 done" without saying that
+      // no AI text was generated.
+      ai.reviewResponse = (type) {
+        final r = reviewJson(type: type, generated: false);
+        (r['analytics_snapshot'] as Map)['tasks'] = {'planned': 0, 'completed': 0};
+        return r;
+      };
+      await pumpSignedIn(tester);
+      await tester.scrollUntilVisible(find.byKey(const Key('ai-briefing')), 300);
+      await tapVisible(tester, find.byKey(const Key('ai-briefing-load')));
+      expect(find.textContaining('Tasks: none planned'), findsOneWidget);
+      expect(find.text('Calculated facts only. No AI text was generated.'), findsOneWidget);
+      expect(find.textContaining('0 of 0'), findsNothing);
+    });
+
+    testWidgets('Today lists waiting suggestions and opens them for review', (tester) async {
+      ai.register(proposalJson('p-wait', summary: 'Plan a walk', payload: {'title': 'Walk'}));
+      await pumpSignedIn(tester);
+      await tester.scrollUntilVisible(find.byKey(const Key('ai-pending')), 300);
+      expect(find.text('1 suggestion from your AI coach'), findsOneWidget);
+      await tapVisible(tester, find.byKey(const Key('ai-pending-open')));
+      expect(find.byKey(const Key('proposal-p-wait')), findsOneWidget);
+      expect(ai.calls, isNot(contains('confirm:p-wait'))); // reviewing changes nothing
     });
 
     testWidgets('guests see that reviews need an account', (tester) async {

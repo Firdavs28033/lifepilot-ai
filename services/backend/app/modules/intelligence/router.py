@@ -10,11 +10,17 @@ from fastapi import APIRouter, Depends, Query, Request, Response, status
 
 from app.api.deps import AppSettings, CurrentPrincipal, DbSession, Limits, no_store
 from app.core.errors import ErrorResponse
+from app.modules.intelligence.actions import action_registry
 from app.modules.intelligence.models import AiActionProposal, AiMemory, AiMessage, AiReview
 from app.modules.intelligence.schemas import (
     CONSENT_VERSION,
+    ActionTypeInfo,
+    BatchConfirmRequest,
+    BatchConfirmResponse,
+    BatchResultItem,
     ChatRequest,
     ChatResponse,
+    ConfirmRequest,
     ConversationDetail,
     ConversationSummary,
     ConversationUpdate,
@@ -24,10 +30,12 @@ from app.modules.intelligence.schemas import (
     MemoryResponse,
     MemoryUpdate,
     MessageResponse,
+    OutcomesResponse,
     PlanRequest,
     PlanResponse,
     PreferencesResponse,
     PreferencesUpdate,
+    ProposalEdit,
     ProposalResponse,
     ReflectionUpdate,
     ReviewRequest,
@@ -67,10 +75,20 @@ def _proposal(p: AiActionProposal) -> ProposalResponse:
         id=p.id,
         action_type=p.action_type,
         summary=p.summary,
+        explanation=p.explanation,
+        evidence=p.evidence or [],
         payload=p.payload,
+        original_payload=p.original_payload,
         status=p.status,
+        revision=p.revision,
+        validated_revision=p.validated_revision,
+        validation=p.validation,
+        edited=p.edited,
         created_at=p.created_at,
         expires_at=p.expires_at,
+        executed_at=p.executed_at,
+        undone_at=p.undone_at,
+        can_undo=p.status == "executed" and p.undone_at is None and bool(p.undo),
         result=p.result,
     )
 
@@ -263,23 +281,85 @@ async def decompose_goal(body: GoalDecomposeRequest, service: Service) -> GoalDe
 # ---- action proposals ----------------------------------------------
 
 
+Zone = Annotated[str | None, Query(max_length=64)]
+
+
 @router.get("/actions")
 async def pending_actions(service: Service) -> list[ProposalResponse]:
     return [_proposal(p) for p in await service.actions().pending()]
 
 
+@router.get("/actions/types")
+async def action_types() -> list[ActionTypeInfo]:
+    return [ActionTypeInfo(**t) for t in action_registry()]
+
+
+@router.get("/actions/outcomes")
+async def action_outcomes(service: Service) -> OutcomesResponse:
+    return OutcomesResponse(**await service.actions().outcomes())
+
+
+@router.post("/actions/batch/confirm")
+async def confirm_actions(
+    body: BatchConfirmRequest, service: Service, timezone: Zone = None
+) -> BatchConfirmResponse:
+    await service.require_consent()
+    results = await service.actions(timezone).confirm_batch(
+        [(i.id, i.revision) for i in body.items], body.idempotency_key
+    )
+    return BatchConfirmResponse(
+        results=[
+            BatchResultItem(
+                id=r["id"],
+                ok=r["ok"],
+                status=r.get("status"),
+                error=r.get("error"),
+                proposal=_proposal(r["proposal"]) if r.get("proposal") else None,
+            )
+            for r in results
+        ]
+    )
+
+
+@router.get("/actions/{proposal_id}")
+async def get_action(proposal_id: uuid.UUID, service: Service) -> ProposalResponse:
+    return _proposal(await service.actions().get(proposal_id))
+
+
+@router.patch("/actions/{proposal_id}")
+async def edit_action(
+    proposal_id: uuid.UUID, body: ProposalEdit, service: Service, timezone: Zone = None
+) -> ProposalResponse:
+    await service.require_consent()
+    return _proposal(await service.actions(timezone).edit(proposal_id, body.payload))
+
+
+@router.post("/actions/{proposal_id}/validate")
+async def validate_action(
+    proposal_id: uuid.UUID, service: Service, timezone: Zone = None
+) -> ProposalResponse:
+    await service.require_consent()
+    return _proposal(await service.actions(timezone).validate(proposal_id))
+
+
 @router.post("/actions/{proposal_id}/confirm")
 async def confirm_action(
-    proposal_id: uuid.UUID,
-    service: Service,
-    timezone: Annotated[str | None, Query(max_length=64)] = None,
+    proposal_id: uuid.UUID, body: ConfirmRequest, service: Service, timezone: Zone = None
 ) -> ProposalResponse:
-    return _proposal(await service.actions(timezone).confirm(proposal_id))
+    await service.require_consent()
+    return _proposal(
+        await service.actions(timezone).confirm(proposal_id, body.revision, body.idempotency_key)
+    )
 
 
 @router.post("/actions/{proposal_id}/reject")
 async def reject_action(proposal_id: uuid.UUID, service: Service) -> ProposalResponse:
     return _proposal(await service.actions().reject(proposal_id))
+
+
+@router.post("/actions/{proposal_id}/undo")
+async def undo_action(proposal_id: uuid.UUID, service: Service) -> ProposalResponse:
+    return _proposal(await service.actions().undo(proposal_id))
 
 
 # ---- memories ----------------------------------------------

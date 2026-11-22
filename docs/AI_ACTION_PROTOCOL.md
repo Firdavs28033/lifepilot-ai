@@ -1,79 +1,158 @@
-# AI Action Protocol (Phase 06)
+# AI Action Protocol (Phase 06 + Prompt 006.1)
 
-The model can only **suggest**. Every change to user data goes through
-proposal → validation → explicit confirmation → execution through the sync service.
-**Status:** Implemented and tested (`tests/test_ai_api.py`, PostgreSQL concurrency test).
+The model can only **suggest**. A suggestion becomes a change only after it is validated against
+current data, shown to the user (old and new values), optionally edited, and explicitly
+confirmed by the user for that exact revision; it then executes through the sync service.
+**Status:** Implemented and tested (`tests/test_ai_actions.py`, `tests/test_ai_api.py`,
+PostgreSQL concurrency test; app: `test/features/ai/recommendation_test.dart`). Fake provider
+only: real-model suggestions are unverified.
 
-## 1. Allowed actions (allow-list)
+## 1. Action registry
 
-`create_task`, `update_task`, `reschedule_task`, `create_goal` (optionally with milestones),
-`create_milestone`, `create_habit`, `create_memory`. Anything else (deletes, completions on the
-user's behalf, account, security or sharing changes) is `unsupported_action` and never becomes a
-proposal. Payloads are strict Pydantic models (`extra="forbid"`, length and range limits); the
-model's JSON arrives as a string field and is parsed by trusted code.
+| Action | Available | Domain |
+|--------|-----------|--------|
+| `create_task` | yes | tasks (sync) |
+| `update_task` (title, priority, description) | yes | tasks (sync) |
+| `reschedule_task` (date, start, end) | yes | tasks (sync) — updates the same task, never duplicates it |
+| `update_priority` | yes | tasks (sync) |
+| `create_goal` (+ milestones) | yes | goals (sync) |
+| `create_milestone` | yes | goals (sync) |
+| `create_habit` | yes | habits (sync) |
+| `create_memory` | yes | AI memory |
+| `create_focus_session` | **no** | no focus-session domain exists; listed as unavailable (`GET /ai/actions/types`) and never proposed |
 
-## 2. Lifecycle
+Anything else (deletes, completing tasks for the user, account, security or sharing changes)
+is `unsupported_action` and never becomes a proposal. Payloads are strict Pydantic models
+(`extra="forbid"`, length and range limits). The model's JSON arrives as a string field and is
+parsed by trusted code. Suggestions dated before today are dropped.
+
+## 2. Lifecycle and transitions
 
 ```
-model output ─▶ validate ─▶ ai_action_proposals (pending, expires in 24 h)
-                    │                  │
-                rejected:          user taps Apply ─▶ confirm ─▶ execute via SyncService.push
-                reason logged      user taps Decline ─▶ rejected
-                (not shown)        24 h pass ─▶ expired (on next confirm attempt)
+PROPOSED ─validate─▶ VALIDATED ─GET─▶ PREVIEWED ─confirm(rev)─▶ EXECUTING ─▶ EXECUTED (─undo─▶ undone_at)
+    ▲   └─────────────▶ CONFLICT ◀───── (revalidation at confirm) ──┘   └──▶ FAILED / CONFLICT
+    └──────── edit (new revision) from VALIDATED / PREVIEWED / CONFLICT
+any open state ─▶ REJECTED (user) · EXPIRED (24 h)
 ```
 
-| State | Meaning |
-|-------|---------|
-| `pending` | waiting for the user; listed by `GET /ai/actions` while unexpired |
-| `confirmed` | executed; `result` holds the created/updated entity ids and versions |
-| `rejected` | declined by the user |
-| `expired` | confirmed after its 24-hour lifetime; nothing executed |
-| `failed` | validation at execution time failed (`result.reason`, e.g. `stale`, `unknown_entity`) |
+| From | Allowed to |
+|------|------------|
+| proposed | validated, conflict, rejected, expired |
+| validated | previewed, proposed (edit), validated, conflict, executing, rejected, expired |
+| previewed | proposed (edit), validated, conflict, executing, rejected, expired |
+| conflict | proposed (edit), validated, conflict, rejected, expired |
+| executing | executed, failed, conflict |
+| executed, rejected, expired, failed | — (terminal; Undo records `undone_at` and keeps the history) |
 
-## 3. Validation (at proposal time)
+Transitions are enforced in `actions.py` (`TRANSITIONS`); anything else answers
+`409 proposal_not_pending`. Migration 0004 mapped old rows: `pending → validated`,
+`confirmed → executed`.
 
-* Schema and limits per action type.
-* Ownership: `update_task`, `reschedule_task` and `create_milestone` must reference a live
-  entity of the caller (`SyncService.current`, scoped by `user_id`); another user's id is
-  indistinguishable from a missing one (`unknown_entity`).
-* No dates in the past for created or rescheduled tasks (relative to the user's today).
-* `create_memory` content passes the sensitive-topic guard (`AI_MEMORY.md`).
-* The entity's current server version is stored as `base_version` for updates.
+## 3. Validation (before preview and again right before execution)
 
-## 4. Confirmation and execution
+Hard checks (the suggestion is dropped or the edit refused with `422 proposal_invalid`):
+registry, schema, sensitive memory content (`422 proposal_sensitive_memory`), no change of the
+target entity (`422 proposal_target_changed`).
 
-* `POST /ai/actions/{id}/confirm` locks the proposal row (`SELECT … FOR UPDATE`), so two
-  concurrent confirmations execute once (PostgreSQL test).
-* Repeating a confirmation of a `confirmed` proposal returns it unchanged (idempotent). Any
-  other non-pending state answers `409 proposal_not_pending`; expiry answers
-  `409 proposal_expired` (the app then marks the card "Expired").
-* **Stale detection:** if the task changed since the proposal (`version != base_version`), the
-  proposal fails with `stale` instead of overwriting newer edits.
-* Execution builds sync operations with deterministic ids (`uuid5(proposal_id, label)`) and
-  calls `SyncService.push` under the per-user revision lock, so AI changes get revisions,
-  conflict checks and tombstone rules exactly like edits from a device, and every device
-  receives them through normal pulls. The app triggers a sync right after a confirmation.
-* `create_memory` inserts the `ai_memories` row directly (memories are not synced data), with
-  a deterministic id so a retry cannot duplicate it.
+Soft checks (status CONFLICT, the user can edit or pick an alternative):
 
-## 5. Plans and rescheduling
+| Code | Rule |
+|------|------|
+| `stale` | an update's `base_version` (server version when suggested) differs from the current version |
+| `entity_deleted` | the task or goal no longer exists |
+| `overlap` | a timed task overlaps another timed task that day (titles listed) |
+| `duplicate` | a new task has the same title as a task already that day |
+| `in_past` | the date is before the user's today, or the start is before now today (time zone from the app) |
+| `outside_availability` | outside the window the user gave the planner |
 
-`POST /ai/plans/propose` (day, available window) asks the model for a plan, then
-`planning.validate_day_plan` keeps only suggestions that:
+For overlaps the server offers up to three free slots of the same length on the same day
+(the planner window, otherwise 06:00–22:00, never earlier than now), nearest to the wanted time.
+**Other tasks are never moved to make room.** Ownership: every query is scoped by the caller's
+`user_id`; another user's proposal or entity id answers 404. Consent: validating, editing and
+confirming require current AI consent (`403 ai_consent_required`); rejecting and undoing do not.
 
-* are `create_task` or `reschedule_task` (`unsupported_in_plan` otherwise),
-* are for the planned day (`wrong_day`),
-* have a start and an end (`no_duration`) inside the window (`outside_availability`),
-* overlap neither existing timed tasks nor other accepted suggestions; a rescheduled task may
-  overlap only its own old slot (`overlap`),
-* do not duplicate an existing title that day (`duplicate`).
+## 4. Editing
 
-Accepted suggestions become pending proposals; the response counts rejected ones so the app can
-say how many were left out. Goal decomposition (`POST /ai/goals/decompose`) produces
-`create_goal` / `create_milestone` / `create_habit` proposals through the same path.
+`PATCH /ai/actions/{id}` with `{"payload": {...changed fields}}` merges the user's changes, keeps
+the original suggestion in `original_payload`, increments `revision`, clears the validation and
+returns to PROPOSED. The update's `base_version` is kept: an edit never refreshes it, so changes
+made elsewhere meanwhile still surface as `stale`.
 
-## 6. What a prompt can never do
+## 5. Confirmation security
 
-Prompt text, task titles, notes or chat content cannot confirm, widen or replay an action:
-confirmation is a separate authenticated request from the app, made only when the user taps
-Apply on a card that shows the action in plain words.
+`POST /ai/actions/{id}/confirm` with `{"revision": N, "idempotency_key": "…"}`:
+
+* **Bound to a validated revision:** only VALIDATED/PREVIEWED with `validated_revision == revision
+  == N`; otherwise `409 proposal_not_validated` or `409 proposal_revision_mismatch`.
+* **Revalidated:** the soft checks run again on current data; a new problem means CONFLICT and
+  nothing executes.
+* **Idempotent / replay-safe:** the row is locked (`SELECT … FOR UPDATE`); an executed proposal
+  is returned unchanged for any repeat; the key is stored (unique per user) and reusing it for
+  another proposal answers `409 idempotency_key_reused`. Operation ids are
+  `uuid5(proposal_id, label)`, so even an interrupted EXECUTING run resumes without duplicates.
+* **Transactional:** `SyncService.push(..., all_or_nothing=True)` applies every operation of the
+  action (a goal and its milestones) or none; results still say which failed.
+* **Expiry:** 24 h (`409 proposal_expired`, the app marks the card "Expired").
+* The model never authorizes anything: confirmation is a separate authenticated request made
+  when the user taps Apply (or confirms a selection dialog listing every change).
+
+## 6. Batch confirmation
+
+`POST /ai/actions/batch/confirm` with `{"items": [{"id", "revision"}], "idempotency_key"}`
+(≤ 20 items) confirms each item independently with the same rules and returns one result per
+item: `ok`, `status` (`executed`, `conflict`, …) or `error` (`proposal_not_validated`,
+`not_found`, …). A failure never hides or undoes another item, and nothing unsuccessful is
+reported as done. The app lists exactly the selected changes in a confirmation dialog first and
+then shows "Applied: n · Not applied: m" with each item's outcome.
+
+## 7. Undo
+
+`POST /ai/actions/{id}/undo` for an EXECUTED action, once:
+
+* created entities are deleted (tombstones), updated tasks get their previous values back —
+  through `SyncService.push` with the version recorded at execution as `base_version`;
+* if anything changed since (version differs, already deleted), the undo is refused with
+  `409 undo_conflict` and nothing is written — newer user changes are never overwritten;
+* all-or-nothing (a goal is removed together with its milestones);
+* memories created by a suggestion are deleted;
+* the proposal keeps its EXECUTED status and gains `undone_at` (history preserved);
+* the app asks for confirmation before undoing anything other than a single created task.
+
+## 8. Recommendation outcomes
+
+`GET /ai/actions/outcomes` counts the last 90 days: proposed, executed, edited before execution,
+rejected, expired, conflict/failed, undone, created/rescheduled tasks later completed, and tasks
+moved again after the suggested time. These are facts, not judgements: acceptance is never
+treated as proof that a suggestion helped. The planner receives the counts as `inferred`
+context only when the user permits the `tasks` category. Nothing is used to train any model.
+
+## 9. Plans and goals
+
+`POST /ai/plans/propose` keeps only suggestions that pass `planning.validate_day_plan` (create or
+reschedule, right day, timed, inside the window, no overlaps among themselves or with existing
+tasks, no duplicates); accepted ones become proposals that remember the window for later
+revalidation. Goal decomposition proposes a goal with milestones, or milestones for an existing
+goal. All of them go through the same lifecycle.
+
+## 10. Offline and sync
+
+Proposals live on the server. Offline, nothing can be applied: the card says "Not applied:
+you're offline. Nothing was changed", keeps the same idempotency key for the retry, and the
+server validates again when the user applies online. Waiting suggestions are listed on Today
+(`GET /ai/actions`) per account. Executed changes are ordinary sync revisions, so they appear in
+incremental pulls on every device (the app triggers a sync after applying or undoing).
+
+## 11. API summary
+
+| Method | Path | Purpose |
+|--------|------|---------|
+| GET | `/ai/actions` | open suggestions |
+| GET | `/ai/actions/types` | registry with availability |
+| GET | `/ai/actions/outcomes` | outcome counts |
+| GET | `/ai/actions/{id}` | one suggestion (marks VALIDATED → PREVIEWED) |
+| PATCH | `/ai/actions/{id}` | edit → new revision |
+| POST | `/ai/actions/{id}/validate` | check against current data |
+| POST | `/ai/actions/{id}/confirm` | apply the validated revision |
+| POST | `/ai/actions/batch/confirm` | apply several, result per item |
+| POST | `/ai/actions/{id}/reject` | decline |
+| POST | `/ai/actions/{id}/undo` | reverse if nothing changed since |

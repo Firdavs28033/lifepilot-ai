@@ -69,6 +69,11 @@ class UpdateTask(_Strict):
     description: str | None = Field(default=None, max_length=1000)
 
 
+class UpdatePriority(_Strict):
+    task_id: uuid.UUID
+    priority: Literal["low", "medium", "high"]
+
+
 class RescheduleTask(_Strict):
     task_id: uuid.UUID
     scheduled_date: date
@@ -123,6 +128,7 @@ ACTION_PAYLOADS: dict[str, type[_Strict]] = {
     "create_task": CreateTask,
     "update_task": UpdateTask,
     "reschedule_task": RescheduleTask,
+    "update_priority": UpdatePriority,
     "create_goal": CreateGoal,
     "create_milestone": CreateMilestone,
     "create_habit": CreateHabit,
@@ -137,6 +143,10 @@ class SuggestedAction(_Strict):
     action_type: str = Field(max_length=20)
     summary: str = Field(max_length=300)
     payload_json: str = Field(max_length=4000)
+    # Why it is suggested, and which facts from the supplied data support it (shown to the
+    # user as the model's reasoning, never treated as verified).
+    explanation: str = Field(default="", max_length=500)
+    evidence: list[str] = Field(default_factory=list, max_length=5)
 
 
 class CoachOutput(_Strict):
@@ -264,11 +274,74 @@ class ProposalResponse(BaseModel):
     id: uuid.UUID
     action_type: str
     summary: str
+    explanation: str | None = None
+    evidence: list[str] = Field(default_factory=list)
     payload: dict[str, Any]
+    original_payload: dict[str, Any] | None = None
     status: str
+    revision: int
+    validated_revision: int | None = None
+    validation: dict[str, Any] | None = None
+    edited: bool = False
     created_at: datetime
     expires_at: datetime
+    executed_at: datetime | None = None
+    undone_at: datetime | None = None
+    can_undo: bool = False
     result: dict[str, Any] | None = None
+
+
+class ProposalEdit(_Strict):
+    """The user's edits; replaces the payload (schema-checked, then needs validation)."""
+
+    payload: dict[str, Any]
+
+
+class ConfirmRequest(_Strict):
+    revision: int = Field(ge=1)
+    idempotency_key: str = Field(min_length=8, max_length=64, pattern=r"^[A-Za-z0-9_-]+$")
+
+
+class BatchItem(_Strict):
+    id: uuid.UUID
+    revision: int = Field(ge=1)
+
+
+class BatchConfirmRequest(_Strict):
+    items: list[BatchItem] = Field(min_length=1, max_length=20)
+    idempotency_key: str = Field(min_length=8, max_length=48, pattern=r"^[A-Za-z0-9_-]+$")
+
+
+class BatchResultItem(BaseModel):
+    id: uuid.UUID
+    ok: bool
+    status: str | None = None
+    error: str | None = None
+    proposal: ProposalResponse | None = None
+
+
+class BatchConfirmResponse(BaseModel):
+    results: list[BatchResultItem]
+
+
+class ActionTypeInfo(BaseModel):
+    action_type: str
+    available: bool
+
+
+class OutcomesResponse(BaseModel):
+    """Counts over the last 90 days (docs/AI_ACTION_PROTOCOL.md §8). Facts about what happened
+    to suggestions, not a judgement of whether they helped."""
+
+    proposed: int
+    executed: int
+    edited_before_execution: int
+    rejected: int
+    expired: int
+    conflict_or_failed: int
+    undone: int
+    tasks_completed_after: int
+    tasks_rescheduled_again: int
 
 
 class MessageResponse(BaseModel):

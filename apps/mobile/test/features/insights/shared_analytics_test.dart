@@ -106,5 +106,8 @@ void main() {
     expect(done, week['done']);
     expect(missed, week['missed']);
     expect(unrecorded, week['unrecorded']);
+    // The app's consistency formula (HabitConsistency.rate): done ÷ (done + missed).
+    final rate = HabitConsistency(completed: done, missed: missed, unrecorded: unrecorded).rate!;
+    expect(rate, closeTo(week['consistency'] as double, 0.0001));
   });
 }

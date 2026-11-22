@@ -777,7 +777,26 @@ the scripted fake provider or an injected stand-in client.
   the container (consent → 403, no provider → 503, crisis → fixed safety reply, deterministic daily
   review 1/1, usage, export v3 with `ai`, account deletion) passed.
 - Mobile: `flutter pub get` · `dart format` (0 changed) · `flutter analyze` clean · `flutter test`
-  **252 passed** · `flutter build apk --debug` built.
+  **252 passed** · `flutter build apk --debug` built (255 after the device fixes below).
+
+### Device test (2026-11-22, Android phone, debug build, local backend)
+The backend ran temporarily with the test-only fake provider (no scripted answers) so the AI
+screens were reachable; it was switched back to `AI_ENABLED=false` afterwards. No real AI.
+- Worked: consent screen (memory off by default) → coach unlocked; normal message → honest
+  "AI couldn't answer" + Retry (nothing invented); crisis message → fixed safety reply labelled
+  "not AI-generated"; weekly review from synced data, labelled facts only; AI settings (categories,
+  style, memory, usage); turn off takes effect at once.
+- Found and fixed (with tests):
+  1. After a cold start the coach said "AI isn't set up": the first request of a restored session
+     went out without an access token, got `not_authenticated` and was never refreshed.
+     `AuthInterceptor` now refreshes and retries in that case (guests unaffected).
+  2. Habit consistency differed: backend used done ÷ scheduled, the app done ÷ (done + missed).
+     Backend aligned; the shared fixture now checks consistency on both sides.
+  3. Briefing card showed "Tasks: 0 of 0 done" without saying it was facts only: now
+     "Tasks: none planned" and the facts-only note.
+  4. Insights showed two "Reviews" headings: the AI card is now "AI reviews".
+- After fixes: backend `pytest` 234 passed; Flutter `analyze` clean, `flutter test` 255 passed;
+  fixes 1, 3 and 4 re-checked on the phone.
 
 ### Deferred / planned
 Scheduled reviews and notifications; streaming; OpenAI/Gemini/local adapters; usage-event
@@ -786,3 +805,37 @@ SQLCipher for local workspaces (still a release blocker from Phase 05).
 
 ### Dependency changes
 - Backend: `anthropic==2.12.0` (official SDK). Mobile: none.
+
+## Prompt 006.1 — Smart action engine & interactive AI recommendations (2026-11-22)
+
+**Status: Implemented — awaiting acceptance (not committed).** Part of Phase 06 (Phase 07 not
+started). Fake AI provider only; real-model suggestions remain unverified.
+
+| Area | Status |
+|------|--------|
+| Action registry (8 available; `create_focus_session` listed as unavailable — no domain) | Implemented, tested |
+| Lifecycle PROPOSED → VALIDATED → PREVIEWED → EXECUTING → EXECUTED (+ REJECTED, EXPIRED, CONFLICT, FAILED), enforced transitions, migration 0004 | Implemented, tested (PostgreSQL round trip) |
+| Validation: ownership, consent, schema, entity existence, server versions, overlaps (free-slot alternatives, nothing else moved), duplicates, past times in the user's zone, planner window | Implemented, tested |
+| Edit → new revision → revalidation; confirmation bound to the validated revision; idempotency keys; replay protection; all-or-nothing execution through sync | Implemented, tested |
+| Batch confirmation with per-item results | Implemented, tested |
+| Undo through sync, refused when the entity changed since | Implemented, tested |
+| Outcome counts (accepted, edited, rejected, executed, completed after, rescheduled again); planner context only with `tasks` permission | Implemented, tested |
+| App: `AiRecommendationCard`, `AiActionPreview` (old vs new), `AiActionEditor`, `AiActionSelection` (+ Apply selected), `AiPlanPreview`, `AiActionResult`; Coach, Today ("Suggestions waiting" + briefing), daily/weekly reviews, planner, goals; en/uz/ru; dark mode and 2x text tested | Implemented, widget-tested; not yet tried on a device |
+
+Defects found while testing: card header overflowed at 2x text on a 320 dp phone (fixed: label
+and badge wrap). Model suggestions dated in the past are dropped at proposal time (as before);
+later expiry of a date is a soft `in_past` conflict.
+
+Checks run (2026-11-22): backend `ruff check` clean, `ruff format --check` clean (83 files),
+`pytest` **252 passed, 17 skipped** (18 new action-engine tests); integration (PostgreSQL 16 +
+Redis) **17 passed**; `alembic check` clean; downgrade 0003 + upgrade OK; `docker compose config`
+OK; backend container rebuilt, dev database upgraded to 0004, live smoke of the new endpoints OK.
+Mobile: `dart format` 0 changed, `flutter analyze` clean, `flutter test` **266 passed** (11 new),
+`flutter build apk --debug` built.
+
+Remaining limitations: no focus-session domain (action unavailable); offline proposals are not
+cached on the device (they are listed again from the server when online); free-slot search uses
+06:00–22:00 unless the planner window is known; outcome tracking counts only, with no per-user
+learning beyond giving the planner the counts; the in-flight and budget limits are per process
+(unchanged from Phase 06).
+

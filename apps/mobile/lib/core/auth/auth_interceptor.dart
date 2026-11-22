@@ -36,7 +36,7 @@ class AuthInterceptor extends Interceptor {
   @override
   Future<void> onError(DioException err, ErrorInterceptorHandler handler) async {
     final options = err.requestOptions;
-    if (!_isExpired(err) || options.extra[_retriedKey] == true) {
+    if (!_needsRefresh(err) || options.extra[_retriedKey] == true) {
       return handler.next(err);
     }
     final fresh = await _tokens.refreshAccessToken();
@@ -52,10 +52,14 @@ class AuthInterceptor extends Interceptor {
     }
   }
 
-  static bool _isExpired(DioException err) {
+  /// An expired token, or a request sent before a restored session had an access token
+  /// (the first calls after a cold start). For guests the refresh returns null at once.
+  static bool _needsRefresh(DioException err) {
     final response = err.response;
     if (response?.statusCode != 401) return false;
     final data = response?.data;
-    return data is Map && data['error'] is Map && (data['error'] as Map)['code'] == 'token_expired';
+    final code = data is Map && data['error'] is Map ? (data['error'] as Map)['code'] : null;
+    if (code == 'token_expired') return true;
+    return code == 'not_authenticated' && !err.requestOptions.headers.containsKey('Authorization');
   }
 }

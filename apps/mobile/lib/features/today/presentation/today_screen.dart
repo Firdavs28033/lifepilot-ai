@@ -392,7 +392,12 @@ class _AiPreviewCard extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    if (ref.watch(aiAccessProvider).ready) return const MorningBriefingCard();
+    if (ref.watch(aiAccessProvider).ready) {
+      return const Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [AiPendingSuggestionsCard(), MorningBriefingCard()],
+      );
+    }
     final l10n = AppLocalizations.of(context);
     final text = Theme.of(context).textTheme;
     final colors = LifeColors.of(context);

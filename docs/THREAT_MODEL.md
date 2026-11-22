@@ -67,6 +67,11 @@ log access.
 | T40 | Personal content in logs | Logs carry ids, counts, status, latency only | code review; usage events have no content |
 | T41 | Consent revoked during use | Checked at request start; revoked categories never loaded | `test_revoked_categories_are_not_sent`, `test_reviews_sent_to_the_ai_exclude_revoked_categories` |
 | T42 | Data retained by the AI provider | Minimal context; disclosed in consent; deletion at provider not claimed | **Residual** (provider terms to be reviewed before launch) |
+| T43 | A changed or edited suggestion applied in an old version (TOCTOU) | Confirmation names the validated revision; edits create a new revision and clear validation; revalidation right before execution | `test_edited_recommendation_needs_validation_of_the_new_revision`, `test_a_conflict_created_after_validation_stops_execution` |
+| T44 | Retried or replayed confirmation applies twice; key reuse across proposals | Row lock, executed proposals returned unchanged, per-user unique idempotency key, deterministic sync operation ids | `test_duplicate_confirmation_executes_once_and_keys_cannot_be_reused`, PostgreSQL concurrency test |
+| T45 | Partial execution (goal without milestones) or a batch reporting failures as success | All-or-nothing push per action; per-item batch results | `test_batch_reports_each_operation_and_never_hides_failures`, `test_undo_goal_with_milestones_and_memory` |
+| T46 | Undo overwrites newer user changes | Undo only when every entity still has the version recorded at execution; otherwise `undo_conflict`, nothing written | `test_undo_never_overwrites_newer_user_changes` |
+| T47 | AI silently rearranges other tasks to fit a suggestion | Overlaps are conflicts with offered free slots; other tasks are never modified | `test_overlap_is_a_conflict_with_alternatives_and_nothing_else_moves` |
 
 ## 4. Out of scope this phase
 

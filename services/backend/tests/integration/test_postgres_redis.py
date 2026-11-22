@@ -87,7 +87,7 @@ async def test_migrated_schema_matches_models(engine: AsyncEngine) -> None:
             lambda c: {col["name"]: col for col in inspect(c).get_columns("auth_sessions")}
         )
     assert set(TABLES) <= tables
-    assert version == "0003"  # head: identity (0001), life data + sync (0002), AI (0003)
+    assert version == "0004"  # identity, life data + sync, AI (0003), AI actions (0004)
     assert "TIMESTAMP" in str(column["expires_at"]["type"]).upper()
     assert column["expires_at"]["type"].timezone is True
 

@@ -97,9 +97,17 @@ class SyncService:
 
     # ---- push ---------------------------------------------------------------------------
 
-    async def push(self, operations: list[PushOperation]) -> PushResponse:
+    async def push(
+        self, operations: list[PushOperation], *, all_or_nothing: bool = False
+    ) -> PushResponse:
+        """Applies operations under the per-user lock and commits.
+
+        ``all_or_nothing`` (used by confirmed AI actions): if any operation is not applied, none
+        of them is kept; the results still say which one failed and why.
+        """
         self._state = await self._lock_state()
         results: list[OperationResult] = []
+        batch = await self._db.begin_nested() if all_or_nothing else None
         for op in operations:
             try:
                 async with self._db.begin_nested():
@@ -110,6 +118,12 @@ class SyncService:
                 # A database constraint the schema could not express (e.g. same habit/day
                 # under another id). Nothing of this operation was written (savepoint).
                 results.append(_result(op, "rejected", reason="constraint"))
+        if batch is not None:
+            if all(r.status in ("applied", "already_applied") for r in results):
+                await batch.commit()
+            else:
+                await batch.rollback()
+                await self._db.refresh(self._state)
         await self._db.commit()
         counts: dict[str, int] = {}
         for r in results:

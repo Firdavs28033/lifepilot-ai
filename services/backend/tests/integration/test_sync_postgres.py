@@ -287,11 +287,11 @@ async def test_concurrent_ai_action_confirmation_executes_once(factory) -> None:
         await s.commit()
         pid = proposal.id
 
-    async def confirm() -> str:
+    async def confirm(key: str) -> str:
         async with factory() as s:
-            return (await ActionService(s, user_id, today).confirm(pid)).status
+            return (await ActionService(s, user_id, today).confirm(pid, 1, key)).status
 
-    results = await asyncio.gather(confirm(), confirm(), confirm())
-    assert set(results) == {"confirmed"}
+    results = await asyncio.gather(confirm("key-aaaa1"), confirm("key-bbbb2"), confirm("key-cccc3"))
+    assert set(results) == {"executed"}
     async with factory() as s:
         assert (await s.execute(select(func.count()).select_from(Task))).scalar_one() == 1

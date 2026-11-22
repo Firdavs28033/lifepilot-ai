@@ -213,6 +213,13 @@ Additive only. Verified on PostgreSQL 16: `upgrade head`, `alembic check`, `down
 | `ai_action_proposals` | `id`, `user_id`, `action_type`, `summary`, `payload`, `status`, `expires_at`, `result`, `conversation_id`/`review_id` (SET NULL) | locked `FOR UPDATE` on confirm |
 | `ai_usage_events` | `id`, `user_id` (SET NULL on delete), provider, model, feature, tokens, `estimated_cost`, `request_status`, `latency_ms` | no content; retention job deferred |
 
+**Revision 0004 (Prompt 006.1, additive):** `ai_action_proposals` gains `original_payload`,
+`explanation`, `evidence`, `revision`, `validated_revision`, `validation`, `edited`,
+`idempotency_key` (unique with `user_id`), `undo`, `executed_at`, `undone_at`; the status check
+becomes `proposed | validated | previewed | executing | executed | rejected | expired | conflict |
+failed` (old rows: `pending → validated`, `confirmed → executed`). Verified on PostgreSQL 16:
+upgrade, `alembic check`, downgrade 0003 + upgrade.
+
 **Deviation from the Phase 04 prompt (documented in AUTHENTICATION.md §7):** display name,
 language and time zone live only in `user_profiles`, not duplicated on `users`.
 

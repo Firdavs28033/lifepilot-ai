@@ -6,12 +6,16 @@ export 'application/ai_controller.dart'
         AiAccess,
         AiAvailability,
         AiErrorKind,
+        AiProposalActions,
         aiAccessProvider,
         aiErrorKind,
-        aiProposalActionsProvider;
+        aiPendingActionsProvider,
+        aiProposalActionsProvider,
+        aiTimezone;
 export 'data/ai_api.dart' show AiApi, aiApiProvider;
 export 'domain/ai_models.dart';
 export 'presentation/ai_widgets.dart';
+export 'presentation/recommendation_widgets.dart';
 export 'presentation/ai_settings.dart' show AiConsentScreen, AiSettingsScreen;
 export 'presentation/review_screens.dart'
     show AiReviewScreen, AiReviewsSection, MorningBriefingCard, requestAiPlan, requestGoalBreakdown;

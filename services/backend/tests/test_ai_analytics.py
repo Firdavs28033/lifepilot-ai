@@ -42,8 +42,8 @@ def test_shared_fixture_streaks_and_weekly_habits() -> None:
         assert h[key] == value, key
     streaks = {x["id"]: x["current_streak"] for x in h["habits"]}
     assert streaks == FIXTURE["expected"]["streaks"]
-    # Unrecorded days are unknown: consistency counts done over scheduled, not "failures".
-    assert h["consistency"] == round(5 / 9, 4)
+    # Same formula as the app: unrecorded days are unknown, so they are not in the denominator.
+    assert h["consistency"] == round(5 / 6, 4)
     assert h["recorded_share"] == round(6 / 9, 4)
 
 

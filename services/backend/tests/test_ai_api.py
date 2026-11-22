@@ -393,7 +393,7 @@ def test_daily_review_generated_deduplicated_and_regenerated(h: AuthHarness) -> 
         json={"review_type": "daily", "language": "uz"},
     ).json()
     assert first["generation_status"] == "generated"
-    assert first["prompt_version"] == "daily-1"
+    assert first["prompt_version"] == "daily-2"
     assert first["content"]["evidence_references"] == [task_id, "tasks.completed"]
     assert first["analytics_snapshot"]["tasks"]["planned"] == 1  # facts from code
     again = h.client.post(
@@ -450,6 +450,14 @@ def propose(h: AuthHarness, d: Device, *actions: dict) -> list[dict]:
     return chat(h, d, "please").json()["proposals"]
 
 
+def confirm(h: AuthHarness, d: Device, p: dict, key: str | None = None, **extra: Any) -> Any:
+    """Confirms the revision the user saw, with a fresh idempotency key unless given."""
+    body = {"revision": p["revision"], "idempotency_key": key or uuid.uuid4().hex}
+    return h.client.post(
+        f"/api/v1/ai/actions/{p['id']}/confirm", headers=d.headers, json=body, **extra
+    )
+
+
 def test_create_task_action_requires_confirmation_and_syncs(h: AuthHarness) -> None:
     d = device(h)
     consent(h, d)
@@ -468,14 +476,14 @@ def test_create_task_action_requires_confirmation_and_syncs(h: AuthHarness) -> N
             },
         ),
     )
-    assert p["status"] == "pending"
+    assert p["status"] == "validated" and p["revision"] == 1
     assert d.sync_down() == []  # nothing changed before confirmation
-    done = h.client.post(f"/api/v1/ai/actions/{p['id']}/confirm", headers=d.headers).json()
-    assert done["status"] == "confirmed"
+    done = confirm(h, d, p).json()
+    assert done["status"] == "executed" and done["can_undo"] is True
     entity = done["result"]["entities"][0]
     changes = d.sync_down()
     assert [(c["entity_type"], c["data"]["title"]) for c in changes] == [("task", "Study 20 min")]
-    again = h.client.post(f"/api/v1/ai/actions/{p['id']}/confirm", headers=d.headers).json()
+    again = confirm(h, d, p).json()
     assert again["result"] == done["result"]  # idempotent: executed once
     assert d.sync_down() == []
     assert entity["version"] == changes[0]["version"]
@@ -484,19 +492,17 @@ def test_create_task_action_requires_confirmation_and_syncs(h: AuthHarness) -> N
 def test_reject_expire_and_ownership(h: AuthHarness) -> None:
     ada, bob = device(h, ADA), device(h, BOB)
     consent(h, ada)
+    consent(h, bob)  # even with AI on, Bob cannot see or act on Ada's suggestions
     task = {"title": "A", "scheduled_date": TODAY.isoformat(), "start_minute": 600}
     p1, p2 = propose(
         h, ada, action("create_task", task), action("create_task", {**task, "title": "B"})
     )
-    assert (
-        h.client.post(f"/api/v1/ai/actions/{p1['id']}/confirm", headers=bob.headers).status_code
-        == 404
-    )
+    assert confirm(h, bob, p1).status_code == 404
     assert (
         h.client.post(f"/api/v1/ai/actions/{p1['id']}/reject", headers=ada.headers).json()["status"]
         == "rejected"
     )
-    late = h.client.post(f"/api/v1/ai/actions/{p1['id']}/confirm", headers=ada.headers)
+    late = confirm(h, ada, p1)
     assert late.status_code == 409 and late.json()["error"]["code"] == "proposal_not_pending"
 
     async def expire(s: AsyncSession) -> None:
@@ -507,7 +513,7 @@ def test_reject_expire_and_ownership(h: AuthHarness) -> None:
         )
 
     h.db(expire)
-    r = h.client.post(f"/api/v1/ai/actions/{p2['id']}/confirm", headers=ada.headers)
+    r = confirm(h, ada, p2)
     assert r.status_code == 409 and r.json()["error"]["code"] == "proposal_expired"
     assert ada.sync_down() == []
 
@@ -524,8 +530,9 @@ def test_stale_edit_is_not_applied_over_newer_data(h: AuthHarness) -> None:
     d.results(
         op("task", tid, task_data("Edited on phone", scheduled_date=TODAY.isoformat()), base=v)
     )
-    r = h.client.post(f"/api/v1/ai/actions/{p['id']}/confirm", headers=d.headers).json()
-    assert r["status"] == "failed" and r["result"] == {"reason": "stale"}
+    r = confirm(h, d, p).json()
+    # Revalidated right before execution: the task changed, so nothing is written.
+    assert r["status"] == "conflict" and r["validation"]["issues"] == [{"code": "stale"}]
     d.sync_down()
     assert d.known[tid]["data"]["title"] == "Edited on phone"
 
@@ -594,7 +601,7 @@ def test_goal_decomposition_creates_goal_with_milestones_after_confirmation(h: A
     ).json()
     [p] = r["proposals"]
     assert p["action_type"] == "create_goal" and p["payload"]["milestones"] == ["A1", "A2", "B1"]
-    h.client.post(f"/api/v1/ai/actions/{p['id']}/confirm", headers=d.headers)
+    confirm(h, d, p)
     kinds = [c["entity_type"] for c in d.sync_down()]
     assert kinds == ["goal", "milestone", "milestone", "milestone"]
 
@@ -645,7 +652,7 @@ def test_ai_memory_proposals_need_confirmation_and_skip_sensitive_topics(h: Auth
     )
     assert [p["payload"]["content"] for p in props] == ["Prefers morning study"]
     assert count(h, AiMemory) == 0  # nothing stored before confirmation
-    h.client.post(f"/api/v1/ai/actions/{props[0]['id']}/confirm", headers=d.headers)
+    confirm(h, d, props[0])
     [stored] = h.client.get("/api/v1/ai/memories", headers=d.headers).json()
     assert stored["source"] == "ai_proposal" and stored["user_confirmed"] is True
 

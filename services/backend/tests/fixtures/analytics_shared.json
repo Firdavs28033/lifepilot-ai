@@ -22,6 +22,6 @@
   "expected": {
     "daily": {"planned": 3, "completed": 2, "completion_rate": 0.6667, "high_priority_planned": 1, "high_priority_completed": 1, "planned_minutes": 120, "tasks_without_duration": 1},
     "streaks": {"h1": 3, "h2": 2},
-    "week_mon_habits": {"scheduled": 9, "done": 5, "missed": 1, "unrecorded": 3}
+    "week_mon_habits": {"scheduled": 9, "done": 5, "missed": 1, "unrecorded": 3, "consistency": 0.8333}
   }
 }

@@ -39,7 +39,7 @@ Companion documents: `AI_PROVIDER_SETUP.md`, `AI_CONTEXT_BUILDER.md`, `AI_MEMORY
 | `prompts.py` | Version-controlled prompt templates |
 | `usage.py` | Quotas, budget, concurrency, cost accounting |
 | `schemas.py` | Strict request/response and structured-output schemas |
-| `actions.py` | Action proposal lifecycle and execution through `SyncService` |
+| `actions.py` | Action engine: registry, lifecycle state machine, validation (ownership, versions, overlaps, duplicates, time zone), edits/revisions, revision-bound confirmation with idempotency keys, batch confirmation, undo, outcome counts; execution through `SyncService` (all-or-nothing) |
 | `planning.py` | Deterministic schedule validation for AI plans and rescheduling |
 | `service.py` | Coach, reviews, briefings, planning, goal decomposition, memory lifecycle, export |
 | `router.py` | `/api/v1/ai/*` endpoints |
@@ -71,6 +71,7 @@ client ─▶ router (auth, rate limit) ─▶ consent check ─▶ usage check 
 | 06C | Coach chat + conversations | Implemented, tested (fake provider); real replies unverified |
 | 06D | Morning briefing, midday check, daily/weekly/monthly reviews (on demand) | Implemented, tested; scheduling **Deferred** |
 | 06E | Action proposals, confirmation through sync, planner, rescheduling, goal decomposition | Implemented, tested (incl. concurrent confirmation on PostgreSQL) |
+| 006.1 | Smart action engine: lifecycle states, edit/validate/preview, revision-bound confirmation, idempotency keys, batch confirm, undo, outcomes, migration 0004; app recommendation cards, editor, selection, plan preview, results, Today "Suggestions waiting" | Implemented, tested (fake provider); `create_focus_session` unavailable (no domain) |
 | 06F | Evaluation dataset (56), deterministic eval in CI, gated live runner | Deterministic: passing; live: **configuration-blocked** |
 | Mobile | Consent, coach chat, reviews, briefing, memory manager, AI settings, suggestion cards | Implemented, widget-tested; not yet tried on a device |
 | — | Streaming replies; OpenAI/Gemini/local adapters; notifications | **Planned** / **Deferred** |

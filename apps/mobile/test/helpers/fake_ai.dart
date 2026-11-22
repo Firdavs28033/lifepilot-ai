@@ -9,13 +9,18 @@ import 'package:lifepilot/features/ai/application/ai_controller.dart';
 Map<String, dynamic> proposalJson(
   String id, {
   String type = 'create_task',
-  String status = 'pending',
+  String status = 'validated',
   String summary = 'Add a focus block',
   Map<String, dynamic>? payload,
+  Map<String, dynamic>? validation,
+  String? explanation,
+  List<String> evidence = const [],
 }) => {
   'id': id,
   'action_type': type,
   'summary': summary,
+  'explanation': explanation,
+  'evidence': evidence,
   'payload':
       payload ??
       {
@@ -23,8 +28,17 @@ Map<String, dynamic> proposalJson(
         'scheduled_date': '2026-11-21',
         'start_minute': 600,
         'end_minute': 660,
+        'priority': 'medium',
       },
+  'original_payload': null,
   'status': status,
+  'revision': 1,
+  'validated_revision': status == 'validated' ? 1 : null,
+  'validation':
+      validation ?? {'ok': status == 'validated', 'issues': <Object>[], 'alternatives': <Object>[]},
+  'edited': false,
+  'can_undo': false,
+  'undone_at': null,
   'created_at': '2026-11-21T09:00:00Z',
   'expires_at': '2026-11-22T09:00:00Z',
   'result': null,
@@ -78,7 +92,7 @@ Map<String, dynamic> reviewJson({
           'reflection_questions': ['What made the morning work?'],
         }
       : null,
-  'prompt_version': 'daily-1',
+  'prompt_version': 'daily-2',
   'reflection': null,
   'created_at': '2026-11-21T20:00:00Z',
   'proposals': proposals,
@@ -105,17 +119,24 @@ class FakeAiApi implements AiApi {
     if (e != null) throw e;
   }
 
+  static final _issued = <String, Map<String, dynamic>>{};
+
   static AiChatReply reply(
     String text, {
     String conversationId = 'c1',
     String id = 'm-reply',
     List<Map<String, dynamic>> proposals = const [],
     bool safety = false,
-  }) => AiChatReply(
-    conversationId: conversationId,
-    message: AiChatMessage(id: id, fromUser: false, text: text, safety: safety),
-    proposals: [for (final p in proposals) AiProposal.fromJson(p)],
-  );
+  }) {
+    for (final p in proposals) {
+      _issued[p['id'] as String] = p;
+    }
+    return AiChatReply(
+      conversationId: conversationId,
+      message: AiChatMessage(id: id, fromUser: false, text: text, safety: safety),
+      proposals: [for (final p in proposals) AiProposal.fromJson(p)],
+    );
+  }
 
   @override
   Future<AiStatus> status() async {
@@ -155,7 +176,11 @@ class FakeAiApi implements AiApi {
     _call('chat');
     chatRequests.add({'message': message, 'language': language, 'conversation_id': conversationId});
     if (replies.isEmpty) throw const ApiException(ApiFailureKind.server, code: 'ai_unavailable');
-    return replies.removeAt(0)();
+    final r = await replies.removeAt(0)();
+    for (final p in r.proposals) {
+      if (_issued[p.id] != null) actions[p.id] ??= {..._issued[p.id]!};
+    }
+    return r;
   }
 
   @override
@@ -187,7 +212,11 @@ class FakeAiApi implements AiApi {
   }) async {
     _call('generateReview:$type${force ? ':force' : ''}');
     generatedReviews.add(type);
-    return AiReview.fromJson(reviewResponse?.call(type) ?? reviewJson(type: type));
+    final json = reviewResponse?.call(type) ?? reviewJson(type: type);
+    for (final p in (json['proposals'] as List).cast<Map<String, dynamic>>()) {
+      register(p);
+    }
+    return AiReview.fromJson(json);
   }
 
   @override
@@ -206,7 +235,7 @@ class FakeAiApi implements AiApi {
     _call('plan:$availableFrom-$availableTo');
     return AiPlan(
       summary: 'A calm plan.',
-      proposals: [AiProposal.fromJson(proposalJson('p-plan'))],
+      proposals: [register(proposalJson('p-plan'))],
       rejectedCount: 1,
     );
   }
@@ -217,7 +246,7 @@ class FakeAiApi implements AiApi {
     return AiPlan(
       summary: 'Three steps.',
       proposals: [
-        AiProposal.fromJson(
+        register(
           proposalJson(
             'p-goal',
             type: 'create_milestone',
@@ -230,16 +259,142 @@ class FakeAiApi implements AiApi {
     );
   }
 
+  // ---- action engine: a small stateful stand-in for /ai/actions ----
+
+  /// Server-side proposals by id (registered as the fake hands them out).
+  final actions = <String, Map<String, dynamic>>{};
+
+  /// Ids whose next validation finds this conflict.
+  final conflicts = <String, Map<String, dynamic>>{};
+
+  /// Ids that fail inside a batch (reported, never applied).
+  final failInBatch = <String>{};
+  bool undoConflict = false;
+  final confirmKeys = <String>[];
+
+  AiProposal register(Map<String, dynamic> json) {
+    actions[json['id'] as String] = {...json};
+    return AiProposal.fromJson(json);
+  }
+
+  AiProposal _p(String id) => AiProposal.fromJson(actions[id]!);
+
   @override
-  Future<AiProposal> confirm(String id, {String? timezone}) async {
+  Future<List<AiProposal>> pendingActions() async {
+    _call('pendingActions');
+    return [
+      for (final a in actions.values)
+        if (const {'proposed', 'validated', 'previewed', 'conflict'}.contains(a['status']))
+          AiProposal.fromJson(a),
+    ];
+  }
+
+  @override
+  Future<AiProposal> action(String id) async {
+    _call('action:$id');
+    return _p(id);
+  }
+
+  @override
+  Future<AiProposal> editAction(String id, Map<String, Object?> payload, {String? timezone}) async {
+    _call('edit:$id');
+    final a = actions[id]!;
+    a['original_payload'] ??= a['payload'];
+    a['payload'] = {...a['payload'] as Map, ...payload};
+    a['revision'] = (a['revision'] as int) + 1;
+    a['validated_revision'] = null;
+    a['status'] = 'proposed';
+    a['edited'] = true;
+    return _p(id);
+  }
+
+  @override
+  Future<AiProposal> validateAction(String id, {String? timezone}) async {
+    _call('validate:$id');
+    final a = actions[id]!;
+    final conflict = conflicts.remove(id);
+    a['validation'] = conflict ?? {'ok': true, 'issues': <Object>[], 'alternatives': <Object>[]};
+    a['status'] = conflict == null ? 'validated' : 'conflict';
+    a['validated_revision'] = conflict == null ? a['revision'] : null;
+    return _p(id);
+  }
+
+  Map<String, dynamic> _execute(String id, int revision, String key) {
+    final a = actions[id]!;
+    if (a['status'] == 'executed') return a;
+    if (a['validated_revision'] != revision || a['revision'] != revision) {
+      throw const ApiException(
+        ApiFailureKind.client,
+        statusCode: 409,
+        code: 'proposal_revision_mismatch',
+      );
+    }
+    a['status'] = 'executed';
+    a['can_undo'] = true;
+    a['result'] = {
+      'entities': [
+        {'entity_type': 'task', 'entity_id': 'task-$id', 'version': 1},
+      ],
+    };
+    return a;
+  }
+
+  @override
+  Future<AiProposal> confirm(
+    String id, {
+    required int revision,
+    required String idempotencyKey,
+    String? timezone,
+  }) async {
+    confirmKeys.add(idempotencyKey); // every attempt, so retries can be checked
     _call('confirm:$id');
-    return AiProposal.fromJson(proposalJson(id, status: 'confirmed'));
+    return AiProposal.fromJson(_execute(id, revision, idempotencyKey));
+  }
+
+  @override
+  Future<List<AiBatchResult>> confirmBatch(
+    List<AiProposal> proposals, {
+    required String idempotencyKey,
+    String? timezone,
+  }) async {
+    _call('batch:${proposals.map((p) => p.id).join(',')}');
+    return [
+      for (final p in proposals)
+        if (failInBatch.contains(p.id))
+          AiBatchResult(
+            id: p.id,
+            ok: false,
+            error: 'conflict',
+            proposal: AiProposal.fromJson(
+              (actions[p.id]!..['status'] = 'conflict')..['validated_revision'] = null,
+            ),
+          )
+        else
+          AiBatchResult(
+            id: p.id,
+            ok: true,
+            proposal: AiProposal.fromJson(_execute(p.id, p.revision, '$idempotencyKey-${p.id}')),
+          ),
+    ];
   }
 
   @override
   Future<AiProposal> reject(String id) async {
     _call('reject:$id');
-    return AiProposal.fromJson(proposalJson(id, status: 'rejected'));
+    actions[id]!['status'] = 'rejected';
+    return _p(id);
+  }
+
+  @override
+  Future<AiProposal> undo(String id) async {
+    _call('undo:$id');
+    if (undoConflict) {
+      throw const ApiException(ApiFailureKind.client, statusCode: 409, code: 'undo_conflict');
+    }
+    actions[id]!
+      ..['undone_at'] = '2026-11-21T10:00:00Z'
+      ..['can_undo'] = false;
+    return _p(id);
   }
 
   @override

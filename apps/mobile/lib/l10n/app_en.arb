@@ -1350,7 +1350,7 @@
   "@aiReviewMonthly": {},
   "aiReviewsNeedAccount": "Reviews need an account, because they're prepared from the data synced to it.",
   "@aiReviewsNeedAccount": {},
-  "aiReviewsTitle": "Reviews",
+  "aiReviewsTitle": "AI reviews",
   "@aiReviewsTitle": {},
   "aiReviewsBody": "Uses the data synced to your account. Facts are calculated; the AI explains them and suggests next steps.",
   "@aiReviewsBody": {},
@@ -1393,6 +1393,8 @@
       }
     }
   },
+  "aiFactNoTasks": "Tasks: none planned",
+  "@aiFactNoTasks": {},
   "aiFactHighPriority": "High priority: {completed} of {planned} done",
   "@aiFactHighPriority": {
     "placeholders": {
@@ -1454,5 +1456,118 @@
   "aiGoalBreakdownAction": "Break down with AI",
   "@aiGoalBreakdownAction": {},
   "aiGoalBreakdownTitle": "Suggested steps",
-  "@aiGoalBreakdownTitle": {}
+  "@aiGoalBreakdownTitle": {},
+  "aiActionUpdatePriority": "Change priority",
+  "@aiActionUpdatePriority": {},
+  "aiRecWhy": "Why: {reason}",
+  "@aiRecWhy": {
+    "placeholders": {
+      "reason": {
+        "type": "String"
+      }
+    }
+  },
+  "aiRecEvidence": "Based on",
+  "@aiRecEvidence": {},
+  "aiRecCurrent": "Now",
+  "@aiRecCurrent": {},
+  "aiRecProposed": "Suggested",
+  "@aiRecProposed": {},
+  "aiRecDate": "Date",
+  "@aiRecDate": {},
+  "aiRecTime": "Time",
+  "@aiRecTime": {},
+  "aiRecDuration": "Duration",
+  "@aiRecDuration": {},
+  "aiRecPriority": "Priority",
+  "@aiRecPriority": {},
+  "aiRecTitleField": "Title",
+  "@aiRecTitleField": {},
+  "aiRecNoEnd": "No end time",
+  "@aiRecNoEnd": {},
+  "aiRecEdit": "Edit",
+  "@aiRecEdit": {},
+  "aiRecEdited": "Edited",
+  "@aiRecEdited": {},
+  "aiRecEditorTitle": "Change the suggestion",
+  "@aiRecEditorTitle": {},
+  "aiRecSelect": "Select this suggestion",
+  "@aiRecSelect": {},
+  "aiRecNeedsAttention": "Needs attention",
+  "@aiRecNeedsAttention": {},
+  "aiRecAlternatives": "Free times that day",
+  "@aiRecAlternatives": {},
+  "aiRecIssueOverlap": "Overlaps with {titles}. Nothing else will be moved.",
+  "@aiRecIssueOverlap": {
+    "placeholders": {
+      "titles": {
+        "type": "String"
+      }
+    }
+  },
+  "aiRecIssueDuplicate": "A task with this name is already planned that day.",
+  "@aiRecIssueDuplicate": {},
+  "aiRecIssueStale": "This task changed after the suggestion was made. Check the current values.",
+  "@aiRecIssueStale": {},
+  "aiRecIssueDeleted": "This item no longer exists.",
+  "@aiRecIssueDeleted": {},
+  "aiRecIssuePast": "This time has already passed.",
+  "@aiRecIssuePast": {},
+  "aiRecIssueOutside": "Outside the hours you said you're free.",
+  "@aiRecIssueOutside": {},
+  "aiRecApplySelected": "{count, plural, =0{Apply selected} =1{Apply 1 selected} other{Apply {count} selected}}",
+  "@aiRecApplySelected": {
+    "placeholders": {
+      "count": {
+        "type": "num"
+      }
+    }
+  },
+  "aiRecConfirmTitle": "{count, plural, =1{Apply this change?} other{Apply these {count} changes?}}",
+  "@aiRecConfirmTitle": {
+    "placeholders": {
+      "count": {
+        "type": "num"
+      }
+    }
+  },
+  "aiRecResultSummary": "Applied: {applied} · Not applied: {failed}",
+  "@aiRecResultSummary": {
+    "placeholders": {
+      "applied": {
+        "type": "String"
+      },
+      "failed": {
+        "type": "String"
+      }
+    }
+  },
+  "aiRecNotApplied": "not applied",
+  "@aiRecNotApplied": {},
+  "aiRecNotAppliedOffline": "Not applied: you're offline. Nothing was changed; it will be checked again when you apply it online.",
+  "@aiRecNotAppliedOffline": {},
+  "aiRecChanged": "This suggestion changed. Review it again before applying.",
+  "@aiRecChanged": {},
+  "aiRecUndo": "Undo",
+  "@aiRecUndo": {},
+  "aiRecUndone": "Undone",
+  "@aiRecUndone": {},
+  "aiRecUndoTitle": "Undo this change?",
+  "@aiRecUndoTitle": {},
+  "aiRecUndoBody": "This reverses the change on all your devices.",
+  "@aiRecUndoBody": {},
+  "aiRecUndoConflict": "This was changed after it was applied, so it can't be undone automatically.",
+  "@aiRecUndoConflict": {},
+  "aiPendingTitle": "Suggestions waiting",
+  "@aiPendingTitle": {},
+  "aiPendingBody": "{count, plural, =1{1 suggestion from your AI coach} other{{count} suggestions from your AI coach}}",
+  "@aiPendingBody": {
+    "placeholders": {
+      "count": {
+        "type": "num"
+      }
+    }
+  },
+  "aiPendingReview": "Review",
+  "@aiPendingReview": {}
 }

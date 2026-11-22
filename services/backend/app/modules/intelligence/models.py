@@ -21,6 +21,7 @@ from sqlalchemy import (
     Numeric,
     String,
     Text,
+    UniqueConstraint,
     Uuid,
 )
 from sqlalchemy.orm import Mapped, mapped_column
@@ -38,14 +39,31 @@ MEMORY_TYPES = (
     "routine",
 )
 REVIEW_TYPES = ("morning", "midday", "daily", "weekly", "monthly")
+# Action registry (docs/AI_ACTION_PROTOCOL.md §1). Only types backed by an existing domain
+# service are available; the others are listed so clients can show them as unavailable.
 ACTION_TYPES = (
     "create_task",
     "update_task",
     "reschedule_task",
+    "update_priority",
     "create_goal",
     "create_milestone",
     "create_habit",
     "create_memory",
+)
+UNAVAILABLE_ACTION_TYPES = ("create_focus_session",)  # no focus-session domain yet
+
+# Proposal lifecycle (docs/AI_ACTION_PROTOCOL.md §2).
+PROPOSAL_STATUSES = (
+    "proposed",
+    "validated",
+    "previewed",
+    "executing",
+    "executed",
+    "rejected",
+    "expired",
+    "conflict",
+    "failed",
 )
 
 
@@ -177,9 +195,11 @@ class AiActionProposal(Base):
     __table_args__ = (
         Index("ix_ai_action_proposals_user_id_status", "user_id", "status"),
         CheckConstraint(
-            "status IN ('pending', 'confirmed', 'rejected', 'expired', 'failed')",
+            "status IN ('proposed', 'validated', 'previewed', 'executing', 'executed', "
+            "'rejected', 'expired', 'conflict', 'failed')",
             name="status_valid",
         ),
+        UniqueConstraint("user_id", "idempotency_key"),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
@@ -193,12 +213,27 @@ class AiActionProposal(Base):
     action_type: Mapped[str] = mapped_column(String(20))
     # Validated, typed payload (see schemas.ActionPayload); includes base versions for edits.
     payload: Mapped[dict[str, Any]] = mapped_column(JSON)
+    # What the model first suggested (kept when the user edits, for outcome tracking).
+    original_payload: Mapped[dict[str, Any] | None] = mapped_column(JSON)
     summary: Mapped[str] = mapped_column(String(300))
-    status: Mapped[str] = mapped_column(String(10), default="pending")
+    explanation: Mapped[str | None] = mapped_column(String(500))
+    evidence: Mapped[list[str] | None] = mapped_column(JSON)
+    status: Mapped[str] = mapped_column(String(10), default="proposed")
+    # Every edit increments the revision; confirmation must name the validated revision.
+    revision: Mapped[int] = mapped_column(Integer, default=1)
+    validated_revision: Mapped[int | None] = mapped_column(Integer)
+    # Last validation outcome: issues, alternatives and the entity's current values.
+    validation: Mapped[dict[str, Any] | None] = mapped_column(JSON)
+    edited: Mapped[bool] = mapped_column(Boolean, default=False)
+    idempotency_key: Mapped[str | None] = mapped_column(String(64))
     result: Mapped[dict[str, Any] | None] = mapped_column(JSON)
+    # How to reverse an executed action (entity versions after execution + previous data).
+    undo: Mapped[list[dict[str, Any]] | None] = mapped_column(JSON)
     created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
     expires_at: Mapped[datetime] = mapped_column(UTCDateTime)
     decided_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
+    executed_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
+    undone_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
 
 
 class AiUsageEvent(Base):
