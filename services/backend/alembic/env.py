@@ -16,6 +16,7 @@ from app.infrastructure.database import Base
 from app.modules.goals import models as _goals_models  # noqa: F401
 from app.modules.habits import models as _habits_models  # noqa: F401
 from app.modules.identity import models as _identity_models  # noqa: F401
+from app.modules.intelligence import models as _intelligence_models  # noqa: F401
 from app.modules.planner import models as _planner_models  # noqa: F401
 from app.modules.sync import models as _sync_models  # noqa: F401
 

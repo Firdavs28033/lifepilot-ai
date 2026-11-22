@@ -1,6 +1,4 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:lifepilot/features/coach/application/coach_controller.dart';
-import 'package:lifepilot/features/coach/domain/ai_coach_service.dart';
 import 'package:lifepilot/features/goals/application/goals_controller.dart';
 import 'package:lifepilot/features/goals/domain/goal.dart';
 import 'package:lifepilot/features/habits/application/habits_controller.dart';
@@ -181,30 +179,6 @@ void main() {
       expect(c.read(habitByIdProvider(id))!.statusOn(_day, today: _day), HabitDayStatus.unknown);
       await ctl.setMark(id, DateTime(2026, 11, 25), HabitMark.done);
       expect(c.read(habitByIdProvider(id))!.marks, isEmpty);
-    });
-  });
-
-  group('AI coach (Phase 02: unavailable)', () {
-    test('a sent message is kept locally and reported as unanswered', () async {
-      final c = testContainer();
-      expect(c.read(aiCoachServiceProvider).isAvailable, isFalse);
-      await c.read(coachControllerProvider.notifier).send('  Help me plan my day.  ');
-      final state = c.read(coachControllerProvider);
-      expect(state.messages.single.text, 'Help me plan my day.');
-      expect(state.messages.single.role, CoachRole.user);
-      expect(state.error, CoachError.unavailable);
-      expect(state.sending, isFalse);
-    });
-
-    test('blank messages are ignored and clear resets', () async {
-      final c = testContainer();
-      final ctl = c.read(coachControllerProvider.notifier);
-      await ctl.send('   ');
-      expect(c.read(coachControllerProvider).messages, isEmpty);
-      await ctl.send('Hi');
-      ctl.clear();
-      expect(c.read(coachControllerProvider).messages, isEmpty);
-      expect(c.read(coachControllerProvider).error, isNull);
     });
   });
 

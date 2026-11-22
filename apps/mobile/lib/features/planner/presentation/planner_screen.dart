@@ -9,6 +9,7 @@ import '../../../core/theme/app_spacing.dart';
 import '../../../core/time/clock.dart';
 import '../../../core/ui/ui.dart';
 import '../../../l10n/generated/app_localizations.dart';
+import '../../ai/ai.dart';
 import '../application/tasks_controller.dart';
 import 'widgets/planner_task_tile.dart';
 
@@ -59,6 +60,13 @@ class _PlannerScreenState extends ConsumerState<PlannerScreen> {
                 : () => setState(() => _selected = today),
             child: Text(l10n.plannerJumpToday),
           ),
+          if (ref.watch(aiAccessProvider).ready)
+            IconButton(
+              key: const Key('planner-ai-plan'),
+              tooltip: l10n.aiPlanAction,
+              icon: const Icon(Icons.auto_awesome_outlined),
+              onPressed: () => requestAiPlan(context, ref, selected),
+            ),
           IconButton(
             tooltip: l10n.pickDate,
             icon: const Icon(Icons.event_outlined),

@@ -274,6 +274,13 @@ class SyncStore {
     return [for (final op in due) op.copyWith(attemptCount: op.attemptCount + 1)];
   });
 
+  /// The user asked to sync (or came back to the app): waiting operations are due now.
+  /// Failed and conflicting operations are untouched (they need an explicit choice).
+  Future<void> makePendingDue() =>
+      (db.update(db.syncOutbox)
+            ..where((o) => o.status.equals('pending') & o.nextRetryAt.isBiggerThanValue(0)))
+          .write(const SyncOutboxCompanion(nextRetryAt: Value(0)));
+
   /// Network or server failure: the whole batch waits (backoff with jitter).
   Future<void> deferAll(List<OutboxRow> ops) => db.transaction(() async {
     for (final op in ops) {

@@ -11,22 +11,23 @@ import '../../../core/network/api_client.dart';
 import '../data/account_api.dart';
 import '../domain/account.dart';
 
-/// Builds the API with a public client and an authenticated client whose
-/// interceptor reads tokens from [accountControllerProvider] at request time.
-final accountApiProvider = Provider<AccountApi>((ref) {
-  final env = ref.watch(appEnvironmentProvider);
-  final public = ApiClient.fromEnvironment(env);
+/// Authenticated client: the interceptor reads tokens from [accountControllerProvider] at
+/// request time and refreshes them once on expiry. Shared by account and AI features.
+final authenticatedApiClientProvider = Provider<ApiClient>((ref) {
   late final ApiClient authed;
-  final tokens = _LazyTokenSource(ref);
   authed = ApiClient.fromEnvironment(
-    env,
-    interceptors: [AuthInterceptor(tokens, (options) => authed.retry(options))],
+    ref.watch(appEnvironmentProvider),
+    interceptors: [AuthInterceptor(_LazyTokenSource(ref), (options) => authed.retry(options))],
   );
-  ref.onDispose(() {
-    public.close();
-    authed.close();
-  });
-  return AccountApi(public, authed);
+  ref.onDispose(authed.close);
+  return authed;
+});
+
+/// Builds the API with a public client and the authenticated client.
+final accountApiProvider = Provider<AccountApi>((ref) {
+  final public = ApiClient.fromEnvironment(ref.watch(appEnvironmentProvider));
+  ref.onDispose(public.close);
+  return AccountApi(public, ref.watch(authenticatedApiClientProvider));
 });
 
 class _LazyTokenSource implements AccessTokenSource {

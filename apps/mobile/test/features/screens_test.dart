@@ -43,7 +43,7 @@ void main() {
       await pumpLifeApp(tester);
       expect(find.text('No tasks planned for today yet.'), findsOneWidget);
       await tester.scrollUntilVisible(find.text('AI insight'), 300);
-      expect(find.text('Not available yet'), findsWidgets);
+      expect(find.text('Off'), findsWidgets);
     });
 
     testWidgets('unavailable quick actions explain themselves', (tester) async {
@@ -193,27 +193,22 @@ void main() {
   });
 
   group('AI coach', () {
-    testWidgets('unavailable state is explicit and nothing can be sent', (tester) async {
+    testWidgets('a guest sees why AI is unavailable and nothing can be sent', (tester) async {
       await pumpLifeApp(tester);
       await tapTab(tester, 'AI Coach');
-      expect(find.byKey(const Key('coach-not-connected')), findsOneWidget);
-      expect(find.text("AI Coach isn't connected yet"), findsOneWidget);
-      expect(find.text('Not connected'), findsOneWidget);
-      // Capabilities are listed as future items, not as tappable prompts.
-      expect(find.text('Help me plan my day.'), findsOneWidget);
-      expect(find.text('What should I focus on?'), findsOneWidget);
+      expect(find.byKey(const Key('ai-unavailable-signedOut')), findsOneWidget);
+      expect(
+        find.text('The AI coach needs an account. Guest data is never sent to AI.'),
+        findsOneWidget,
+      );
       expect(find.byType(ActionChip), findsNothing);
 
       final input = tester.widget<TextField>(find.byKey(const Key('coach-input')));
       expect(input.enabled, isFalse);
-      expect(find.text('Messaging opens when the AI Coach is connected'), findsOneWidget);
+      expect(find.text('Messaging opens when the AI coach is on'), findsOneWidget);
       expect(tester.widget<IconButton>(find.byKey(const Key('coach-send'))).onPressed, isNull);
       expect(tester.widget<IconButton>(find.byKey(const Key('coach-voice'))).onPressed, isNull);
-
-      await tester.tap(find.text('Help me plan my day.'));
-      await tester.pumpAndSettle();
-      expect(find.byKey(const Key('coach-error')), findsNothing); // nothing was sent
-      expect(find.text('Help me plan my day.'), findsOneWidget);
+      expect(find.byKey(const Key('coach-history')), findsNothing);
     });
   });
 

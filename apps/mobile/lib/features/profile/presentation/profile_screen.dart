@@ -13,6 +13,7 @@ import '../../../core/theme/app_spacing.dart';
 import '../../../core/ui/ui.dart';
 import '../../../l10n/generated/app_localizations.dart';
 import '../../account/account.dart';
+import '../../ai/ai.dart';
 import '../../sync/sync.dart';
 
 String weekStartLabel(AppLocalizations l10n, WeekStartPreference p) => switch (p) {
@@ -301,7 +302,17 @@ class ProfileScreen extends ConsumerWidget {
             title: l10n.sectionPrivacy,
             children: [
               later(Icons.folder_outlined, l10n.privacyData, l10n.privacyDataBody),
-              later(Icons.psychology_outlined, l10n.privacyAiMemory, l10n.privacyAiMemoryBody),
+              LifeSettingsTile(
+                key: const Key('profile-ai'),
+                icon: Icons.auto_awesome_outlined,
+                title: l10n.aiSettingsTitle,
+                subtitle: l10n.aiSettingsSubtitle,
+                onTap: () => context.push(
+                  ref.read(aiAccessProvider).availability == AiAvailability.needsConsent
+                      ? AppRoutes.aiConsent
+                      : AppRoutes.aiSettings,
+                ),
+              ),
               later(
                 Icons.verified_user_outlined,
                 l10n.privacyPermissions,

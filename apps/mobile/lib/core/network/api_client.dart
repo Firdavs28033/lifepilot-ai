@@ -88,6 +88,7 @@ class ApiClient {
       return ApiResponse(
         statusCode: response.statusCode ?? 0,
         data: data is Map<String, dynamic> ? data : const {},
+        raw: data,
       );
     } on DioException catch (error) {
       throw ApiException.fromDio(error);
@@ -114,6 +115,7 @@ class ApiClient {
       return ApiResponse(
         statusCode: response.statusCode ?? 0,
         data: data is Map<String, dynamic> ? data : const {},
+        raw: data,
       );
     } on DioException catch (error) {
       throw ApiException.fromDio(error);
@@ -127,10 +129,15 @@ class ApiClient {
 }
 
 class ApiResponse {
-  const ApiResponse({required this.statusCode, required this.data});
+  const ApiResponse({required this.statusCode, required this.data, this.raw});
 
   final int statusCode;
+
+  /// The decoded JSON object (empty when the body was not an object).
   final Map<String, dynamic> data;
+
+  /// The decoded JSON body as received (e.g. a list).
+  final Object? raw;
 }
 
 final apiClientProvider = Provider<ApiClient>((ref) {

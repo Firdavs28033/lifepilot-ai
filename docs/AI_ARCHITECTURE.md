@@ -1,6 +1,7 @@
 # AI Architecture
 
-**Status: Planned only.** No AI code, SDKs or API keys exist in Phase 01.
+**Status: superseded by Phase 06.** This was the Phase 01 plan; the implemented design is in
+`AI_ENGINE_ARCHITECTURE.md` and its companion documents.
 
 ## 1. Goals
 

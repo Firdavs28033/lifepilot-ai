@@ -1,21 +1,23 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/l10n/formatters.dart';
+import '../../../core/routing/app_routes.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_motion.dart';
 import '../../../core/theme/app_spacing.dart';
 import '../../../core/ui/ui.dart';
 import '../../../l10n/generated/app_localizations.dart';
+import '../../ai/ai.dart';
 import '../application/coach_controller.dart';
 import '../domain/ai_coach_service.dart';
 
 /// Conversational UI for the AI coach.
 ///
-/// While [AiCoachService.isAvailable] is false (always in Phase 02) the screen
-/// shows a dedicated "not connected" state and the composer is disabled, so
-/// nothing looks like it works when it does not. The conversation view below
-/// is kept intact for the future connected service.
+/// AI needs an account, a configured server and the user's opt-in; until then the screen
+/// says why it is unavailable and the composer stays disabled. Replies come only from the
+/// server's AI gateway: nothing here is simulated.
 class CoachScreen extends ConsumerStatefulWidget {
   const CoachScreen({super.key});
 
@@ -38,7 +40,10 @@ class _CoachScreenState extends ConsumerState<CoachScreen> {
     final text = preset ?? _input.text;
     if (text.trim().isEmpty) return;
     _input.clear();
-    await ref.read(coachControllerProvider.notifier).send(text);
+    final code = Localizations.localeOf(context).languageCode;
+    await ref
+        .read(coachControllerProvider.notifier)
+        .send(text, language: const {'en', 'uz', 'ru'}.contains(code) ? code : 'en');
     if (!mounted || !_scroll.hasClients) return;
     final target = _scroll.position.maxScrollExtent;
     final duration = AppMotion.duration(context, AppMotion.medium);
@@ -49,18 +54,103 @@ class _CoachScreenState extends ConsumerState<CoachScreen> {
     }
   }
 
+  void _retry() {
+    final unsent = ref.read(coachControllerProvider).unsent;
+    if (unsent != null) _send(unsent);
+  }
+
+  void _showError(Object error) {
+    if (!mounted) return;
+    LifeSnackbar.show(context, aiErrorText(AppLocalizations.of(context), aiErrorKind(error)));
+  }
+
+  Future<void> _history() async {
+    final l10n = AppLocalizations.of(context);
+    final service = ref.read(aiCoachServiceProvider);
+    final controller = ref.read(coachControllerProvider.notifier);
+    final List<AiConversation> list;
+    try {
+      list = await service.conversations();
+    } on Object catch (e) {
+      _showError(e);
+      return;
+    }
+    if (!mounted) return;
+    await showModalBottomSheet<void>(
+      context: context,
+      useSafeArea: true,
+      isScrollControlled: true,
+      builder: (sheet) => DraggableScrollableSheet(
+        expand: false,
+        initialChildSize: 0.6,
+        builder: (sheet, scroll) => ListView(
+          key: const Key('coach-history-sheet'),
+          controller: scroll,
+          padding: const EdgeInsets.all(AppSpacing.lg),
+          children: [
+            Text(l10n.coachHistoryTitle, style: Theme.of(sheet).textTheme.titleLarge),
+            AppSpacing.gapSm,
+            if (list.isEmpty) Text(l10n.coachHistoryEmpty),
+            for (final c in list)
+              ListTile(
+                key: Key('conversation-${c.id}'),
+                contentPadding: EdgeInsets.zero,
+                title: Text(c.title, maxLines: 1, overflow: TextOverflow.ellipsis),
+                subtitle: Text(LifeFormat.shortDate(sheet, c.updatedAt)),
+                onTap: () {
+                  Navigator.of(sheet).pop();
+                  controller.open(c.id).catchError(_showError);
+                },
+                trailing: IconButton(
+                  key: Key('conversation-delete-${c.id}'),
+                  tooltip: l10n.coachDeleteConversation,
+                  icon: const Icon(Icons.delete_outline),
+                  onPressed: () async {
+                    Navigator.of(sheet).pop();
+                    try {
+                      await service.deleteConversation(c.id);
+                      if (ref.read(coachControllerProvider).conversationId == c.id) {
+                        controller.newConversation();
+                      }
+                    } on Object catch (e) {
+                      _showError(e);
+                    }
+                  },
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final state = ref.watch(coachControllerProvider);
-    final available = ref.watch(aiCoachServiceProvider).isAvailable;
+    final access = ref.watch(aiAccessProvider);
+    final available = access.ready;
     final text = Theme.of(context).textTheme;
     final colors = LifeColors.of(context);
+    final controller = ref.read(coachControllerProvider.notifier);
 
     final Widget body;
     if (!available) {
-      body = const _NotConnected();
-    } else if (state.messages.isEmpty) {
+      body = LifeScrollBody(
+        children: [
+          AiUnavailableNotice(
+            key: const Key('coach-unavailable'),
+            availability: access.availability,
+            onAction: switch (access.availability) {
+              AiAvailability.signedOut => () => context.push(AppRoutes.account),
+              AiAvailability.needsConsent => () => context.push(AppRoutes.aiConsent),
+              AiAvailability.offline => () => ref.read(aiAccessProvider.notifier).refresh(),
+              _ => null,
+            },
+          ),
+        ],
+      );
+    } else if (state.messages.isEmpty && !state.sending && state.error == null) {
       body = _Suggestions(onPrompt: _send);
     } else {
       body = ListView(
@@ -68,7 +158,17 @@ class _CoachScreenState extends ConsumerState<CoachScreen> {
         keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
         padding: const EdgeInsets.fromLTRB(AppSpacing.lg, AppSpacing.lg, AppSpacing.lg, 0),
         children: [
-          for (final m in state.messages) _Bubble(message: m),
+          for (final m in state.messages) ...[
+            _Bubble(message: m),
+            for (final p in state.proposals[m.id] ?? const <AiProposal>[])
+              Padding(
+                padding: const EdgeInsets.only(bottom: AppSpacing.md),
+                child: AiProposalCard(
+                  proposal: p,
+                  onChanged: (u) => controller.updateProposal(m.id, u),
+                ),
+              ),
+          ],
           if (state.sending)
             Padding(
               padding: const EdgeInsets.symmetric(vertical: AppSpacing.sm),
@@ -76,22 +176,42 @@ class _CoachScreenState extends ConsumerState<CoachScreen> {
                 children: [
                   const LifeLoadingState(compact: true),
                   AppSpacing.gapSm,
-                  Text(l10n.coachWaiting, style: text.bodySmall),
+                  Expanded(child: Text(l10n.coachWaiting, style: text.bodySmall)),
+                  TextButton(
+                    key: const Key('coach-stop'),
+                    onPressed: controller.stop,
+                    child: Text(l10n.coachStop),
+                  ),
                 ],
               ),
             ),
           if (state.error != null)
             Padding(
               padding: const EdgeInsets.only(bottom: AppSpacing.md),
-              child: LifeNotice(
-                key: const Key('coach-error'),
-                icon: state.error == CoachError.unavailable
-                    ? Icons.cloud_off_outlined
-                    : Icons.error_outline,
-                message: state.error == CoachError.unavailable
-                    ? l10n.coachErrorUnavailable
-                    : l10n.coachErrorFailed,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  LifeNotice(
+                    key: const Key('coach-error'),
+                    icon: Icons.error_outline,
+                    message: aiErrorText(l10n, state.error!),
+                  ),
+                  if (state.unsent != null)
+                    Align(
+                      alignment: AlignmentDirectional.centerEnd,
+                      child: TextButton(
+                        key: const Key('coach-retry'),
+                        onPressed: _retry,
+                        child: Text(l10n.accountRetry),
+                      ),
+                    ),
+                ],
               ),
+            ),
+          if (state.messages.any((m) => !m.fromUser && !m.safety))
+            Padding(
+              padding: const EdgeInsets.only(bottom: AppSpacing.md),
+              child: Text(l10n.aiGeneratedLabel, style: text.labelSmall),
             ),
         ],
       );
@@ -115,21 +235,23 @@ class _CoachScreenState extends ConsumerState<CoachScreen> {
                 overflow: TextOverflow.ellipsis,
               ),
             ),
-            if (!available)
-              LifeBadge(
-                key: const Key('coach-status'),
-                label: l10n.coachStatusNotConnected,
-                icon: Icons.cloud_off_outlined,
-              ),
           ],
         ),
         actions: [
-          if (state.messages.isNotEmpty)
+          if (available) ...[
             IconButton(
-              tooltip: l10n.coachClear,
-              icon: const Icon(Icons.delete_sweep_outlined),
-              onPressed: ref.read(coachControllerProvider.notifier).clear,
+              key: const Key('coach-history'),
+              tooltip: l10n.coachHistoryTitle,
+              icon: const Icon(Icons.history),
+              onPressed: _history,
             ),
+            IconButton(
+              key: const Key('coach-new'),
+              tooltip: l10n.coachNewConversation,
+              icon: const Icon(Icons.add_comment_outlined),
+              onPressed: state.messages.isEmpty ? null : controller.newConversation,
+            ),
+          ],
         ],
       ),
       body: Column(
@@ -142,47 +264,6 @@ class _CoachScreenState extends ConsumerState<CoachScreen> {
           ),
         ],
       ),
-    );
-  }
-}
-
-/// Dedicated, honest unavailable state (Phase 02).
-class _NotConnected extends StatelessWidget {
-  const _NotConnected();
-
-  @override
-  Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context);
-    final text = Theme.of(context).textTheme;
-    final colors = LifeColors.of(context);
-    final items = [
-      (Icons.today_outlined, l10n.coachPromptPlanDay),
-      (Icons.insights_outlined, l10n.coachPromptProductivity),
-      (Icons.center_focus_strong_outlined, l10n.coachPromptFocus),
-      (Icons.flag_outlined, l10n.coachPromptGoals),
-      (Icons.repeat, l10n.coachPromptHabits),
-    ];
-    return LifeScrollBody(
-      bottomPadding: AppSpacing.xl,
-      children: [
-        LifeEmptyState(
-          key: const Key('coach-not-connected'),
-          icon: Icons.cloud_off_outlined,
-          title: l10n.coachNotConnectedTitle,
-          message: l10n.coachNotConnectedBody,
-        ),
-        LifeSettingsGroup(
-          title: l10n.coachCapabilitiesTitle,
-          children: [
-            for (final (icon, label) in items)
-              ListTile(
-                leading: Icon(icon, size: AppSizes.iconMd, color: colors.textSecondary),
-                title: Text(label, style: text.bodyMedium),
-                trailing: LifeBadge(label: l10n.soonBadge),
-              ),
-          ],
-        ),
-      ],
     );
   }
 }
@@ -228,7 +309,7 @@ class _Suggestions extends StatelessWidget {
 class _Bubble extends StatelessWidget {
   const _Bubble({required this.message});
 
-  final CoachMessage message;
+  final AiChatMessage message;
 
   @override
   Widget build(BuildContext context) {
@@ -236,7 +317,7 @@ class _Bubble extends StatelessWidget {
     final scheme = Theme.of(context).colorScheme;
     final colors = LifeColors.of(context);
     final text = Theme.of(context).textTheme;
-    final mine = message.role == CoachRole.user;
+    final mine = message.fromUser;
     const big = Radius.circular(AppRadius.lg);
     const small = Radius.circular(AppRadius.sm / 2);
     return Align(
@@ -274,8 +355,10 @@ class _Bubble extends StatelessWidget {
                       ),
                     ),
                   ),
-                  AppSpacing.gapXs,
-                  Text(LifeFormat.time(context, message.createdAt), style: text.labelSmall),
+                  if (message.safety) ...[
+                    AppSpacing.gapXs,
+                    Text(l10n.coachSafetyLabel, style: text.labelSmall),
+                  ],
                 ],
               ),
             ),
@@ -336,7 +419,7 @@ class _Composer extends StatelessWidget {
                 enabled: enabled,
                 minLines: 1,
                 maxLines: 4,
-                maxLength: CoachMessage.maxLength,
+                maxLength: coachMaxLength,
                 textCapitalization: TextCapitalization.sentences,
                 textInputAction: TextInputAction.send,
                 onSubmitted: (_) => onSend(),

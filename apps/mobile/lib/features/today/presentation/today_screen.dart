@@ -10,6 +10,7 @@ import '../../../core/theme/app_spacing.dart';
 import '../../../core/time/clock.dart';
 import '../../../core/ui/ui.dart';
 import '../../../l10n/generated/app_localizations.dart';
+import '../../ai/ai.dart';
 import '../../goals/goals.dart';
 import '../../habits/habits.dart';
 import '../../planner/planner.dart';
@@ -386,11 +387,12 @@ class _PriorityRow extends ConsumerWidget {
   }
 }
 
-class _AiPreviewCard extends StatelessWidget {
+class _AiPreviewCard extends ConsumerWidget {
   const _AiPreviewCard();
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    if (ref.watch(aiAccessProvider).ready) return const MorningBriefingCard();
     final l10n = AppLocalizations.of(context);
     final text = Theme.of(context).textTheme;
     final colors = LifeColors.of(context);
@@ -404,7 +406,7 @@ class _AiPreviewCard extends StatelessWidget {
               Icon(Icons.auto_awesome_outlined, color: colors.accent, size: AppSizes.iconMd),
               AppSpacing.gapSm,
               Expanded(child: Text(l10n.aiPreviewTitle, style: text.titleSmall)),
-              LifeBadge(label: l10n.coachStatusUnavailable),
+              LifeBadge(label: l10n.aiStatusOff),
             ],
           ),
           AppSpacing.gapSm,

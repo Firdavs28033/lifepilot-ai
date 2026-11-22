@@ -35,7 +35,7 @@ reset Redis rate-limit counters between runs). **Not committed.** No phone was u
 | 16 | Flutter analysis clean | Met |
 | 17 | Android debug APK builds | Met |
 | 18 | Documentation complete | Met |
-| – | Real-device verification | **Not done** (no device access authorised) |
+| – | Real-device verification | Done on the Galaxy S25 Ultra (see on-device test) |
 | – | Local database encryption | **Blocked / release blocker** (not implemented) |
 
 ### Phase 05 checks executed (2026-11-21, this session)
@@ -52,6 +52,37 @@ reset Redis rate-limit counters between runs). **Not committed.** No phone was u
 | `flutter pub get`, `dart format --set-exit-if-changed`, `flutter analyze` | Pass, 0 changed, no issues |
 | `flutter test` | **230 passed** (incl. drift v1→v2 migration + data integrity, 22 engine tests, 5 sync UI tests) |
 | `flutter build apk --debug` | Built; merged manifest contains the backup/extraction rules |
+
+### Phase 05 on-device test (Galaxy S25 Ultra, SM-S938B, user-authorized, 2026-11-21)
+
+Debug APK installed over the Phase 03 build (data kept), local backend via `adb reverse
+tcp:8000`, second device simulated through the sync API with the same test account.
+
+| Check | Result |
+|-------|--------|
+| Drift v1 → v2 upgrade on real data | Pass: task, habit (streak), goal and milestone kept |
+| Guest mode | Pass: "Local only", nothing sent |
+| Register + sign-in against the local server | Pass |
+| First sign-in with guest data → choice dialog → consent screen → import | Pass: 1 task, 1 goal (+ milestone), 1 habit (+ record) uploaded in parent-first order |
+| Second device → phone (Sync now) | Pass: task appeared, daily progress updated |
+| Phone → server (debounced automatic push) | Pass: uploaded within ~2 s |
+| Offline status | Pass: "Offline", "1 change waiting", changes kept |
+| Conflict (offline phone edit vs. server rename) → conflict screen → "use the other version" | Pass |
+| Deletion on second device → app resumed → task removed | Pass (foreground trigger) |
+| Account workspace path | `files/accounts/…sqlite` (matches the backup exclusion) |
+| Sign-out → guest data only; sign-in → account workspace without dialog | Pass |
+| Reinstall with a signed-in session | Pass: session and account workspace kept |
+
+Found on the device and fixed (re-verified on the device):
+- "Sync now" after reconnecting waited for the retry backoff; manual sync and returning to
+  the app now send waiting operations at once (`SyncStore.makePendingDue`, new test).
+- The guest card still said sync would come "in a later update" (en/uz/ru updated).
+
+Observations: the app language and theme changed twice during testing without any
+automation input (someone used the phone at the same time); the stored values persist
+correctly across restarts, so no defect was found. Today's greeting uses the device's guest
+display name while Profile shows the account's (empty) display name — minor inconsistency,
+not changed. Samsung Pass offered to save the test login; it was dismissed ("Cancel").
 
 ### Phase 05 bugs found and fixed during the phase
 
@@ -83,7 +114,7 @@ Mobile: `crypto: ^3.0.8` (SHA-1 for uuid5; previously transitive). Backend: none
 5. Milestone and habit-record conflicts are resolved per item; there is no field-level merge.
 6. iOS is not built or verified (Keychain, data protection, backup exclusion of `accounts/`).
 7. Workspaces created before Phase 05 (root directory) are still included in Android backups.
-8. Not device-tested: sync on the Galaxy S25 Ultra, foreground resume trigger, backup rules.
+8. Backup exclusion rules are configured but an actual backup/restore was not performed on the device.
 9. Real multi-device testing used simulated clients (API, PostgreSQL, in-memory fake
    server on mobile), not two physical phones.
 
@@ -705,3 +736,53 @@ package_info_plus 10, flutter_lints 6); upgrading is deliberately left for a lat
    the app; reopen; reboot the phone; reopen (with your permission I can run this over USB).
 2. Review the working tree and commit Phases 02–03 (not done; needs approval).
 3. Request Phase 03 acceptance. Phase 04 (Identity & Security) has not started.
+
+## Phase 06 — Life Intelligence AI Engine (2026-11-22)
+
+**Status: Implemented — awaiting acceptance (not committed).** Real AI is **configuration-blocked
+and unverified**: no provider key exists and no live AI request has been made. Every AI test uses
+the scripted fake provider or an injected stand-in client.
+
+### Implemented
+| Area | Status | Notes |
+|------|--------|-------|
+| Gateway, fake provider, Anthropic adapter (`anthropic==2.12.0`) | Implemented, tested offline | live calls configuration-blocked |
+| Migration 0003 (7 AI tables) | Implemented, verified on PostgreSQL 16 | upgrade, check, downgrade 0002 + upgrade |
+| Consent per category, preferences, AI settings | Implemented, tested | memory off by default |
+| Deterministic analytics (daily/weekly/monthly, patterns) | Implemented, tested | shared fixture with the app |
+| PersonalContextBuilder (scoped, bounded, provenance, freshness) | Implemented, tested | |
+| Memory (create via confirmation, edit, delete, clear, expiry, sensitive guard) | Implemented, tested | |
+| Coach chat, conversations, crisis response | Implemented, tested | no streaming |
+| Morning/midday/daily/weekly/monthly reviews (on demand, dedup, deterministic fallback) | Implemented, tested | scheduling deferred |
+| Smart planner + validation, rescheduling, goal decomposition | Implemented, tested | |
+| Action proposals → confirm → `SyncService.push` (expiry, idempotency, stale, row lock) | Implemented, tested | PostgreSQL concurrency test |
+| Quotas, global budget, concurrency, rate limit, usage events | Implemented, tested | prices required in production |
+| AI section in account export (v3) and deletion cascade | Implemented, tested | provider copies not deleted (not claimed) |
+| Evaluation set (56 scenarios) | Deterministic part passing; live part configuration-blocked | `tests/eval/` |
+| Mobile: coach, consent, AI settings + memory manager, reviews, briefing, planner/goal entry points, suggestion cards, l10n en/uz/ru | Implemented, widget-tested | not tried on a device in this phase |
+
+### Defects found and fixed during Phase 06
+- Overlapping *new* plan suggestions were both accepted (planner).
+- `</USER_DATA>` (other case/spacing) escaped the data envelope.
+- Sensitive-memory filter refused "dinner" and "долго".
+- Empty `KEY=` env values crashed startup or became an empty secret (`env_ignore_empty`).
+- Daily budget could never trip without prices (now required in production).
+- Mobile: a late reply could be written after sign-out (controllers now listen to the account).
+- Mobile: expired suggestion showed a generic AI error; `LifeNotice` contrast below WCAG AA.
+
+### Checks run this session (2026-11-22)
+- Backend: `ruff check .` clean · `ruff format --check .` clean (82 files) · `pytest` **234 passed, 17 skipped**.
+- Integration (PostgreSQL 16 + Redis): **17 passed**; `alembic check` clean; downgrade 0002 → upgrade head OK.
+- Infra: `docker compose config --quiet` OK; backend image rebuilt, container healthy; live smoke on
+  the container (consent → 403, no provider → 503, crisis → fixed safety reply, deterministic daily
+  review 1/1, usage, export v3 with `ai`, account deletion) passed.
+- Mobile: `flutter pub get` · `dart format` (0 changed) · `flutter analyze` clean · `flutter test`
+  **252 passed** · `flutter build apk --debug` built.
+
+### Deferred / planned
+Scheduled reviews and notifications; streaming; OpenAI/Gemini/local adapters; usage-event
+retention job; postponement tracking (`not_observable`); multi-replica in-flight limit;
+SQLCipher for local workspaces (still a release blocker from Phase 05).
+
+### Dependency changes
+- Backend: `anthropic==2.12.0` (official SDK). Mobile: none.

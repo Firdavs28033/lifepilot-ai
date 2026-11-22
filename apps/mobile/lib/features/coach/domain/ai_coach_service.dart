@@ -1,52 +1,53 @@
-import 'package:flutter/foundation.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-enum CoachRole { user, assistant }
+import '../../ai/ai.dart';
 
-@immutable
-class CoachMessage {
-  const CoachMessage({
-    required this.id,
-    required this.role,
-    required this.text,
-    required this.createdAt,
+/// Provider-independent AI coach contract. The app never calls a model provider: the only
+/// implementation sends messages to the LifePilot backend, which enforces consent, scoping,
+/// limits and safety (docs/AI_ENGINE_ARCHITECTURE.md).
+abstract interface class AiCoachService {
+  Future<AiChatReply> send({
+    required String message,
+    required String language,
+    String? conversationId,
+    String? timezone,
   });
 
-  static const maxLength = 2000;
+  Future<List<AiConversation>> conversations();
 
-  final String id;
-  final CoachRole role;
-  final String text;
-  final DateTime createdAt;
+  Future<List<AiChatMessage>> messages(String conversationId);
+
+  Future<void> deleteConversation(String conversationId);
 }
 
-/// Thrown when no AI backend is available (always, in Phase 02).
-class AiCoachUnavailableException implements Exception {
-  const AiCoachUnavailableException();
-}
+class RemoteAiCoachService implements AiCoachService {
+  RemoteAiCoachService(this._api);
 
-/// Provider-independent AI coach contract.
-///
-/// A future implementation will call the backend's AI gateway (never a vendor
-/// SDK from the app), only after explicit user consent and under a documented
-/// processing policy (see docs/AI_ARCHITECTURE.md).
-abstract interface class AiCoachService {
-  /// Whether the coach can answer at all. Drives the UI's availability notice.
-  bool get isAvailable;
-
-  /// Returns the assistant's reply to the conversation [history].
-  ///
-  /// Throws [AiCoachUnavailableException] when the coach is unavailable.
-  Future<CoachMessage> reply(List<CoachMessage> history);
-}
-
-/// The only Phase 02 binding: no network, no model, no simulated answers.
-class UnavailableAiCoachService implements AiCoachService {
-  const UnavailableAiCoachService();
+  final AiApi _api;
 
   @override
-  bool get isAvailable => false;
+  Future<AiChatReply> send({
+    required String message,
+    required String language,
+    String? conversationId,
+    String? timezone,
+  }) => _api.chat(
+    message: message,
+    language: language,
+    conversationId: conversationId,
+    timezone: timezone,
+  );
 
   @override
-  Future<CoachMessage> reply(List<CoachMessage> history) =>
-      Future.error(const AiCoachUnavailableException());
+  Future<List<AiConversation>> conversations() => _api.conversations();
+
+  @override
+  Future<List<AiChatMessage>> messages(String conversationId) => _api.messages(conversationId);
+
+  @override
+  Future<void> deleteConversation(String conversationId) => _api.deleteConversation(conversationId);
 }
+
+final aiCoachServiceProvider = Provider<AiCoachService>(
+  (ref) => RemoteAiCoachService(ref.watch(aiApiProvider)),
+);

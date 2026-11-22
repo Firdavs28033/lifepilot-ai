@@ -45,6 +45,11 @@ abstract final class AppRoutes {
   static const syncImportGuest = '/sync/import-guest';
   static const syncUploadDevice = '/sync/upload-device';
 
+  // AI (Phase 06). Review content travels as `extra`, never in the path.
+  static const aiConsent = '/ai/consent';
+  static const aiSettings = '/ai/settings';
+  static const aiReview = '/ai/review';
+
   static const notifications = '/notifications';
   static const systemStatus = '/system-status';
 

@@ -125,16 +125,29 @@ class SyncController extends Notifier<SyncStatus> {
     return const SyncStatus(active: true);
   }
 
-  /// Debounced trigger (local changes, app resume, reconnection retries).
-  void requestSync({Duration delay = debounce}) {
+  /// Debounced trigger (local changes, app resume, reconnection retries). [userInitiated]
+  /// skips the retry backoff of waiting operations.
+  void requestSync({Duration delay = debounce, bool userInitiated = false}) {
     if (!state.active) return;
     _debounce?.cancel();
-    _debounce = Timer(delay, () => unawaited(syncNow()));
+    _debounce = Timer(delay, () => unawaited(syncNow(userInitiated: userInitiated)));
   }
 
   /// Runs now, or once more after the current run (single-flight per workspace).
-  Future<void> syncNow() {
-    if (!state.active) return Future.value();
+  /// [userInitiated] ("Sync now", returning to the app) sends waiting operations at once
+  /// instead of waiting for their retry backoff.
+  Future<void> syncNow({bool userInitiated = false}) async {
+    if (!state.active) return;
+    if (userInitiated) {
+      await SyncStore(
+        ref.read(appDatabaseProvider),
+        clock: ref.read(clockProvider),
+      ).makePendingDue();
+    }
+    return _start();
+  }
+
+  Future<void> _start() {
     if (_running != null) {
       _rerun = true;
       return _running!;

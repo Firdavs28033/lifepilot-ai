@@ -269,3 +269,29 @@ def test_scenario_e_deleted_account_cannot_be_restored(api: TestClient) -> None:
     # Re-registering the same email is a new, empty account.
     fresh = _device(api, "gone@example.com")
     assert fresh.sync_down() == []
+
+
+async def test_concurrent_ai_action_confirmation_executes_once(factory) -> None:
+    from datetime import date as _date
+
+    from app.modules.intelligence.actions import ActionService
+
+    user_id = await _user(factory)
+    today = _date(2026, 11, 21)
+    async with factory() as s:
+        proposal = await ActionService(s, user_id, today).propose(
+            "create_task",
+            "Study",
+            {"title": "Study", "scheduled_date": "2026-11-22", "start_minute": 600},
+        )
+        await s.commit()
+        pid = proposal.id
+
+    async def confirm() -> str:
+        async with factory() as s:
+            return (await ActionService(s, user_id, today).confirm(pid)).status
+
+    results = await asyncio.gather(confirm(), confirm(), confirm())
+    assert set(results) == {"confirmed"}
+    async with factory() as s:
+        assert (await s.execute(select(func.count()).select_from(Task))).scalar_one() == 1

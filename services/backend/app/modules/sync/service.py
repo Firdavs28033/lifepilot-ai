@@ -7,7 +7,7 @@ used together with it. Logs contain operation counts and outcome codes, never co
 from __future__ import annotations
 
 import uuid
-from datetime import timedelta
+from datetime import datetime, timedelta
 from typing import Any
 
 from pydantic import ValidationError
@@ -253,6 +253,20 @@ class SyncService:
             has_more=len(rows) > limit,
             server_revision=revision,
         )
+
+    # ---- read helpers for other modules -----------------------------------------------------
+
+    async def current(self, entity_type: str, entity_id: uuid.UUID) -> ServerState | None:
+        """The user's current version of one entity (None if it never existed)."""
+        handler = HANDLERS.get(entity_type)
+        if handler is None:
+            return None
+        return _server_state(handler, await self._get(handler, entity_id))
+
+    async def last_change(self) -> tuple[int, datetime | None]:
+        """(latest revision, when it was written) — how fresh the server copy is."""
+        state = await self._db.get(SyncUserState, self._user_id)
+        return (state.last_revision, state.updated_at) if state else (0, None)
 
     # ---- export and retention -------------------------------------------------------------
 

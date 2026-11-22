@@ -9,6 +9,7 @@ import '../../../core/theme/app_spacing.dart';
 import '../../../core/time/clock.dart';
 import '../../../core/ui/ui.dart';
 import '../../../l10n/generated/app_localizations.dart';
+import '../../ai/ai.dart';
 import '../../goals/goals.dart';
 import '../../planner/planner.dart';
 import '../application/insights.dart';
@@ -31,7 +32,11 @@ class InsightsScreen extends ConsumerWidget {
       appBar: AppBar(title: Text(l10n.insightsTitle)),
       body: LifeScrollBody(
         children: snap.hasAnyData
-            ? _content(context, l10n, snap, ref.watch(clockProvider)())
+            ? [
+                ..._content(context, l10n, snap, ref.watch(clockProvider)()),
+                AppSpacing.gapXl,
+                const AiReviewsSection(),
+              ]
             : [
                 LifeEmptyState(
                   key: const Key('insights-empty'),

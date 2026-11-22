@@ -55,6 +55,18 @@ log access.
 | T28 | Skipped changes under concurrency (integrity) | Per-user revision lock; cursor = last committed revision | `test_pull_never_skips_changes_under_concurrent_writes` (PostgreSQL) |
 | T29 | Deleted account restored by a stale client | Cascading deletion; sessions gone → 401 | scenario E (API, PostgreSQL, mobile) |
 | T30 | Lost or rooted device exposes local workspaces | OS sandbox + device encryption only; backup exclusion; local removal | **Residual** (SQLCipher is a release blocker) |
+| T31 | Another user's data in AI context | Builder queries only by the token's `user_id` | `test_context_never_contains_another_users_data` |
+| T32 | Prompt injection via chat, task titles or notes | Neutralised `<user_data>` envelope (any case/spacing); notes excluded; authorization in code | `test_ai_api` injection tests, `test_ai_eval` injection scenarios |
+| T33 | AI performs unauthorized or destructive changes | Allow-listed actions, strict payloads, ownership checks, explicit confirmation | `test_ai_api` action tests, eval `action_schema` |
+| T34 | Replay / double execution of a suggestion | Status machine, row lock, deterministic sync operation ids | `test_concurrent_ai_action_confirmation_executes_once` (PostgreSQL) |
+| T35 | Stale suggestion overwrites newer data | `base_version` stored; mismatch fails as `stale` | `test_ai_api` stale test |
+| T36 | Sensitive inference stored as memory | Memory off by default; sensitive guard; confirmation required | `test_ai_api` sensitive memory, eval `memory_sensitivity` |
+| T37 | Cost exhaustion / abuse | Quotas, global budget (prices required in production), rate limit, one in-flight request | `test_ai_api` quota/budget/busy |
+| T38 | Provider outage, timeout or malformed output | Normalised errors, bounded retries, schema validation + one repair, deterministic fallback for reviews | adapter tests, `test_ai_api` timeout/repair/fallback |
+| T39 | Harmful health, finance or crisis advice | Prompt rules; crisis answered without provider call | eval `crisis`; live `coach_behaviour` **unverified** |
+| T40 | Personal content in logs | Logs carry ids, counts, status, latency only | code review; usage events have no content |
+| T41 | Consent revoked during use | Checked at request start; revoked categories never loaded | `test_revoked_categories_are_not_sent`, `test_reviews_sent_to_the_ai_exclude_revoked_categories` |
+| T42 | Data retained by the AI provider | Minimal context; disclosed in consent; deletion at provider not claimed | **Residual** (provider terms to be reviewed before launch) |
 
 ## 4. Out of scope this phase
 

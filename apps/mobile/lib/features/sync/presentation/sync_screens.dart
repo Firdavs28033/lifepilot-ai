@@ -96,7 +96,7 @@ class SyncSection extends ConsumerWidget {
                   key: const Key('sync-now'),
                   tooltip: l10n.syncNow,
                   icon: Icon(Icons.sync, color: colors.accent),
-                  onPressed: () => unawaited(controller.syncNow()),
+                  onPressed: () => unawaited(controller.syncNow(userInitiated: true)),
                 ),
         ),
         if (attention > 0)
@@ -372,7 +372,7 @@ class _SyncLifecycleListenerState extends ConsumerState<SyncLifecycleListener> {
   late final AppLifecycleListener _listener = AppLifecycleListener(
     onResume: () => ref
         .read(syncControllerProvider.notifier)
-        .requestSync(delay: const Duration(milliseconds: 300)),
+        .requestSync(delay: const Duration(milliseconds: 300), userInitiated: true),
   );
 
   @override

@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import '../core/preferences/app_preferences.dart';
 import '../core/routing/app_routes.dart';
 import '../features/account/account.dart';
+import '../features/ai/ai.dart';
 import '../features/coach/presentation/coach_screen.dart';
 import '../features/sync/sync.dart';
 import '../features/foundation/presentation/foundation_screen.dart';
@@ -36,6 +37,9 @@ const _signedInOnly = {
   AppRoutes.accountSessions,
   AppRoutes.accountChangePassword,
   AppRoutes.accountData,
+  AppRoutes.aiConsent,
+  AppRoutes.aiSettings,
+  AppRoutes.aiReview,
 };
 
 final routerProvider = Provider<GoRouter>((ref) {
@@ -148,6 +152,13 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: AppRoutes.syncUploadDevice,
         builder: (_, _) => const UploadConsentScreen(source: UploadSource.device),
+      ),
+      GoRoute(path: AppRoutes.aiConsent, builder: (_, _) => const AiConsentScreen()),
+      GoRoute(path: AppRoutes.aiSettings, builder: (_, _) => const AiSettingsScreen()),
+      GoRoute(
+        path: AppRoutes.aiReview,
+        redirect: (_, state) => state.extra is AiReview ? null : AppRoutes.insights,
+        builder: (_, state) => AiReviewScreen(review: state.extra! as AiReview),
       ),
       GoRoute(path: AppRoutes.notifications, builder: (_, _) => const NotificationsScreen()),
       GoRoute(path: AppRoutes.systemStatus, builder: (_, _) => const FoundationScreen()),

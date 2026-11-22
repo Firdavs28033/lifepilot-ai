@@ -9,24 +9,11 @@ import 'package:go_router/go_router.dart';
 import 'package:lifepilot/core/preferences/preferences_store.dart';
 import 'package:lifepilot/core/theme/app_spacing.dart';
 import 'package:lifepilot/core/theme/app_theme.dart';
-import 'package:lifepilot/features/coach/application/coach_controller.dart';
-import 'package:lifepilot/features/coach/domain/ai_coach_service.dart';
 import 'package:lifepilot/features/planner/data/task_repository.dart';
 import 'package:lifepilot/features/planner/domain/planner_task.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../helpers/test_app.dart';
-
-/// Test-only connected coach: echoes a fixed reply so the conversation UI
-/// (bubbles, composer) can be exercised. Never shipped in the app.
-class _FakeConnectedCoach implements AiCoachService {
-  @override
-  bool get isAvailable => true;
-
-  @override
-  Future<CoachMessage> reply(List<CoachMessage> history) async =>
-      CoachMessage(id: 'reply', role: CoachRole.assistant, text: 'Test reply', createdAt: testNow);
-}
 
 void main() {
   group('Planner', () {
@@ -107,25 +94,6 @@ void main() {
     });
   });
 
-  group('AI Coach (connected, test double)', () {
-    testWidgets('conversation UI stays ready for a real service', (tester) async {
-      await pumpLifeApp(
-        tester,
-        overrides: [aiCoachServiceProvider.overrideWithValue(_FakeConnectedCoach())],
-      );
-      await tapTab(tester, 'AI Coach');
-      expect(find.byKey(const Key('coach-not-connected')), findsNothing);
-      expect(tester.widget<TextField>(find.byKey(const Key('coach-input'))).enabled, isTrue);
-
-      // User-authored text is shown as written, even in another language.
-      await tester.enterText(find.byKey(const Key('coach-input')), 'Привет, как дела?');
-      await tester.tap(find.byKey(const Key('coach-send')));
-      await tester.pumpAndSettle();
-      expect(find.text('Привет, как дела?'), findsOneWidget);
-      expect(find.text('Test reply'), findsOneWidget);
-    });
-  });
-
   group('Insights', () {
     testWidgets('empty state offers task and habit actions', (tester) async {
       await pumpLifeApp(tester);
@@ -161,8 +129,8 @@ void main() {
       expect(store.values[PreferenceKeys.timeFormat], 'h24');
       await scrollAndTap(tester, find.byKey(const Key('pref-reminder')));
       expect(store.values[PreferenceKeys.dailyReviewReminder], isTrue);
-      await tester.scrollUntilVisible(find.text('AI memory'), 300);
-      expect(find.text('Coming later'), findsNWidgets(3));
+      await tester.scrollUntilVisible(find.byKey(const Key('profile-ai')), 300);
+      expect(find.text('Coming later'), findsNWidgets(2));
     });
 
     testWidgets('display name edit updates the identity card and greeting', (tester) async {

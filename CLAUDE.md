@@ -82,7 +82,9 @@ docker-compose.yml      Local development stack only
   Pulled data is written only by `SyncStore.applyPage`. Guest workspaces record nothing.
   Never upload guest data without the consent screen. Conflicts are never resolved silently.
   Backend life data is written only by `SyncService` (per-user revision lock).
-- AI: only through `AiCoachService`; Phase 02 binding is `UnavailableAiCoachService`.
+- AI (Phase 06): the app calls only the backend (`AiApi`, `AiCoachService`); it never holds
+  AI credentials or calls a provider. AI needs an account and the consent screen; guest data
+  never reaches AI. Suggestions change data only after the user taps Apply (confirm endpoint).
   Never simulate AI answers. Never show fabricated data or un-documented scores.
 - Motion: durations via `AppMotion.duration(context, …)` (honors reduced motion).
 - Networking: only through `ApiClient` (Dio). UI never sees `DioException`.
@@ -150,3 +152,20 @@ LifePilot handles highly personal data. Treat every change as security-relevant.
 - Keep `docs/DEVELOPMENT_STATUS.md` current at the end of each work session.
 - Pin dependency versions; record changes in `docs/DEVELOPMENT_STATUS.md`.
 - Keep it simple: no speculative abstractions, no unused code.
+
+## 9. AI engine rules (Phase 06)
+
+- Backend AI lives in `app/modules/intelligence`. Domain code uses only the gateway
+  (`AIProvider`, `AIRequest`, `ProviderError`); vendor SDKs only in `providers/`.
+- Every number comes from `analytics.py`; models only interpret snapshots. Unknown is `None`,
+  never 0; provenance labels (`user_reported`, `inferred`, never `verified` without a source).
+- Personal context only through `PersonalContextBuilder` (caller's `user_id`, permitted
+  categories, bounded, no task notes). User content goes inside `safety.user_data(...)`.
+- Model output can only create proposals (`ActionService.propose`); execution only through
+  `ActionService.confirm` → `SyncService.push`. Never add delete/security actions to the allow-list.
+- Check `UsageGuard` before every provider call and record every call. Never log prompts,
+  replies, memories or keys. AI config only via `AI_*` env vars; `fake` provider is test-only.
+- Real AI stays "unverified" until the live evaluation (`docs/AI_EVALUATION.md` §3) has run
+  with explicit approval and a spending cap. Never make paid calls without that approval.
+- Add evaluation scenarios to `tests/eval/ai_scenarios.json` when changing safety, planning or
+  action rules.

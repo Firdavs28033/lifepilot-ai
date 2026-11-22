@@ -42,10 +42,10 @@ async def test_ping_redis_fails_fast_when_unreachable() -> None:
 
 
 def test_metadata_has_naming_convention_and_expected_tables() -> None:
-    import app.modules.sync.service  # noqa: F401 - registers every model
+    import app.modules.intelligence.service  # noqa: F401 - registers every model
 
     assert Base.metadata.naming_convention["pk"] == "pk_%(table_name)s"
-    # Phase 04 identity tables + Phase 05 life data and sync bookkeeping, nothing else.
+    # Identity (04) + life data and sync (05) + AI (06) tables, nothing else.
     assert set(Base.metadata.tables) == {
         "tasks",
         "goals",
@@ -54,6 +54,13 @@ def test_metadata_has_naming_convention_and_expected_tables() -> None:
         "habit_records",
         "sync_user_state",
         "sync_operations",
+        "ai_preferences",
+        "ai_conversations",
+        "ai_messages",
+        "ai_memories",
+        "ai_reviews",
+        "ai_action_proposals",
+        "ai_usage_events",
         "users",
         "user_profiles",
         "auth_sessions",

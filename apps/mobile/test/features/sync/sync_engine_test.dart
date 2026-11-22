@@ -174,6 +174,20 @@ void main() {
       expect(await d.store.lastSyncedAt(), isNotNull);
     });
 
+    test('"Sync now" sends operations waiting in retry backoff at once', () async {
+      final d = Device(server, 'u1');
+      await d.own();
+      await d.tasks.upsert(task('t1', 'Waiting'));
+      server.offline = true;
+      await d.sync();
+      expect((await d.outbox()).single.nextRetryAt, greaterThan(0));
+      server.offline = false;
+      expect(await d.sync(), SyncRunResult.pending); // automatic run respects the backoff
+      await d.store.makePendingDue();
+      expect(await d.sync(), SyncRunResult.synced);
+      expect(server.live('u1').keys, ['task:t1']);
+    });
+
     test('a lost response is resent with the same id and applied once', () async {
       final d = Device(server, 'u1');
       await d.own();

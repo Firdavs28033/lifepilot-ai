@@ -149,7 +149,7 @@ Production deployment topology **[Deferred]**.
 | 18 | Insights computed on device from prototype data with documented formulas; no composite "Life Score" | Deterministic, explainable numbers only | Less "impressive" dashboard |
 | 19 | `NavigationRail` at width ≥ 840 dp, `NavigationBar` below | Usable on tablets / landscape without a separate layout tree | Two navigation widgets to maintain |
 | 20 | `LifeSegmentedControl` replaces Material `SegmentedButton` (Phase 02.1) | `SegmentedButton` sizes every segment to the widest label and overflowed with Russian/Uzbek at 200% text; the custom control wraps labels and keeps 48 dp targets | One more component to maintain |
-| 21 | AI Coach composer disabled while `AiCoachService.isAvailable` is false | Inputs that cannot be handled must not look functional | No local "draft" messages before the AI phase |
+| 21 | AI Coach composer disabled while AI is unavailable (Phase 06: signed out, not configured, no consent, offline) | Inputs that cannot be handled must not look functional | No local "draft" messages before the AI phase |
 | 22 | ARB placeholders listed in reading order | gen-l10n orders method parameters by metadata; alphabetical order had swapped start/end times and trend counts | Order must be preserved when editing ARB metadata (test guards it) |
 | 23 | Phase 03 redefined as "Offline-first persistence" (user instruction, 2026-11-21); Identity & Security moves to Phase 04 | Make the app useful without an account before adding identity | Account features come later |
 | 24 | Drift on SQLite (`drift_flutter`, `sqlite3` build hooks) | Type-safe queries, reactive streams, testable migrations, runs in `flutter test` | Code generation (`build_runner`); generated file is committed |
@@ -175,4 +175,11 @@ Production deployment topology **[Deferred]**.
 | 44 | Sync domain modules talk to the sync service through `EntityHandler`s | Keeps the modular-monolith rule (no cross-module ORM imports) | One indirection |
 | 45 | Guest data only via explicit, copied, idempotent import; Phase 04 "use with my account" re-assignment removed | Never upload guest data automatically; source data preserved | One more step for users who want their guest data in the account |
 | 46 | Engine sends a token bound to the workspace's account and checks context after every await | Pending operations can never be uploaded under another account | Runs are cancelled on account switch (resumed at next sign-in) |
-
+| 47 | Phase 06 intelligence module behind a provider-independent gateway; one real adapter (official Anthropic SDK) + scripted fake for tests | No vendor lock-in in domain code; tests need no network or key | OpenAI/Gemini/local adapters not written yet |
+| 48 | Deterministic analytics in application code; models receive snapshots and only explain them | Numbers are reproducible, testable and identical to the app's Insights (shared fixture) | Reviews are less "creative" than free generation |
+| 49 | AI output → proposals → explicit confirmation → execution through `SyncService.push` | AI changes get revisions, conflict checks and multi-device delivery like any edit; no second write path | One extra tap per change |
+| 50 | Structured JSON output with strict schemas and one repair attempt | Typed, length-limited results; malformed output never reaches users | Slightly higher latency/cost on repairs |
+| 51 | Consent per data category, checked at request start; memory off by default | Data minimisation and user control | A request already sent completes after revocation |
+| 52 | Quotas + global daily budget + one in-flight request per user, all before the provider call | Bounded spend and abuse resistance | In-flight check is per process |
+| 53 | Reviews on demand, deduplicated by snapshot hash; no scheduler | No spend on unopened reviews; no worker infrastructure yet | No automatic morning/evening reviews or notifications |
+| 54 | Non-streaming chat; "Stop" ignores a late reply | Simpler, fully validated output | No incremental text; stopped requests still count |

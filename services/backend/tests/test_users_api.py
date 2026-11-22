@@ -156,7 +156,7 @@ def test_export_contains_own_data_without_secrets(h: AuthHarness) -> None:
     assert response.status_code == 200
     assert response.headers["cache-control"] == "no-store"
     data = response.json()
-    assert data["format"] == "lifepilot.account-export.v2"
+    assert data["format"] == "lifepilot.account-export.v3"
     assert data["account"]["email"] == ADA
     assert data["sessions"][0]["device_label"] == "Phone"
     assert {e["type"] for e in data["security_events"]} >= {"account_created", "login_succeeded"}

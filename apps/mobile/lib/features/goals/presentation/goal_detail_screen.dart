@@ -7,6 +7,7 @@ import '../../../core/routing/app_routes.dart';
 import '../../../core/theme/app_spacing.dart';
 import '../../../core/ui/ui.dart';
 import '../../../l10n/generated/app_localizations.dart';
+import '../../ai/ai.dart';
 import '../application/goals_controller.dart';
 import '../domain/goal.dart';
 import 'goal_labels.dart';
@@ -67,6 +68,13 @@ class _GoalDetailScreenState extends ConsumerState<GoalDetailScreen> {
     return Scaffold(
       appBar: AppBar(
         actions: [
+          if (ref.watch(aiAccessProvider).ready && !goal.completed)
+            IconButton(
+              key: const Key('goal-ai-breakdown'),
+              tooltip: l10n.aiGoalBreakdownAction,
+              icon: const Icon(Icons.auto_awesome_outlined),
+              onPressed: () => requestGoalBreakdown(context, ref, goal.id),
+            ),
           IconButton(
             tooltip: l10n.edit,
             icon: const Icon(Icons.edit_outlined),

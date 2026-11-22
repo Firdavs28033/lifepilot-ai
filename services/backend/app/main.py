@@ -20,6 +20,7 @@ from app.infrastructure.cache import create_redis, ping_redis
 from app.infrastructure.database import create_engine, create_session_factory, ping_database
 from app.infrastructure.email import create_email_service
 from app.modules.identity.external import build_identity_providers
+from app.modules.intelligence.providers.factory import build_ai_provider
 
 logger = get_logger(__name__)
 
@@ -59,6 +60,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             app.state.email_service = create_email_service(settings)
         if getattr(app.state, "identity_providers", None) is None:
             app.state.identity_providers = build_identity_providers(settings)
+        # AI: None unless configured (tests may pre-populate a fake provider).
+        if getattr(app.state, "ai_provider", None) is None:
+            app.state.ai_provider = build_ai_provider(settings)
+        app.state.ai_inflight = set()
 
         logger.info("startup", env=settings.app_env.value, version=settings.app_version)
         try:

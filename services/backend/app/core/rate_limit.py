@@ -41,6 +41,8 @@ LIMITS = {
     "oauth_ip": Limit("oauth_ip", 30, 900),
     "sync_push_user": Limit("sync_push_user", 120, 900),
     "sync_pull_user": Limit("sync_pull_user", 600, 900),
+    # Requests that may reach an AI provider (quotas and budget are enforced separately).
+    "ai_user": Limit("ai_user", 30, 900),
 }
 
 

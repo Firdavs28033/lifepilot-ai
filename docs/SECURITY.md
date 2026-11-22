@@ -119,7 +119,21 @@ external identities.
 ## 5. AI & integrations
 
 No personal data is sent to any AI provider or third-party integration without explicit,
-revocable user permission and a documented processing policy. See `AI_ARCHITECTURE.md`.
+revocable user permission and a documented processing policy.
+
+Phase 06 controls (details in `AI_ENGINE_ARCHITECTURE.md`, `AI_SAFETY.md`, `AI_PRIVACY.md`):
+
+- AI is opt-in per account and per data category; guest data never reaches AI.
+- AI credentials only in backend env (`AI_API_KEY`, `SecretStr`); never in the app, repo or logs.
+  Production refuses the fake provider, missing key/model and missing prices.
+- Context is built only from the caller's rows; user content is wrapped in a neutralised data
+  envelope; authorization never depends on model output.
+- AI can only create allow-listed proposals; execution requires a separate confirmation and goes
+  through the sync service with ownership and version checks.
+- Crisis messages get a fixed response without a provider call; health/finance limits in prompts;
+  sensitive memories refused.
+- Quotas, global daily budget, concurrency and rate limits; usage events without content.
+- Real-provider behaviour is unverified until the live evaluation runs (`AI_EVALUATION.md`).
 
 ## 6. Reporting
 

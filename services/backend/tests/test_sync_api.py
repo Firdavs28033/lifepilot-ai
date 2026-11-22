@@ -374,7 +374,7 @@ def test_export_includes_live_synced_data_only(h: AuthHarness) -> None:
     bob = device(h, BOB)
     bob.results(op("task", new_id(), task_data("Bob only")))
     export = h.client.get("/api/v1/users/me/export", headers=d.headers).json()
-    assert export["format"] == "lifepilot.account-export.v2"
+    assert export["format"] == "lifepilot.account-export.v3"
     life = export["life_data"]
     assert [g["id"] for g in life["goal"]] == [goal_id]
     assert len(life["milestone"]) == 1

@@ -55,11 +55,12 @@ from app.modules.identity.schemas import (
     UserResponse,
     normalize_email,
 )
+from app.modules.intelligence.service import IntelligenceService
 from app.modules.sync.service import SyncService
 
 logger = get_logger(__name__)
 
-EXPORT_FORMAT = "lifepilot.account-export.v2"
+EXPORT_FORMAT = "lifepilot.account-export.v3"
 
 CodeModel = type[EmailVerificationToken] | type[PasswordResetToken]
 
@@ -524,6 +525,10 @@ class IdentityService:
             # Synchronized life data (Phase 05). Data that was never synced stays only on
             # the device that created it.
             "life_data": await SyncService(self._db, user.id).export(),
+            # AI data (Phase 06): conversations, memories, reviews, proposals, preferences.
+            "ai": await IntelligenceService(
+                self._db, self._settings, user.id, None, set()
+            ).export(),
             "local_data_note": (
                 "Only synchronized tasks, goals, milestones, habits and habit records are "
                 "included. Data kept only on a device (guest mode or not yet synced) is not."

@@ -29,6 +29,9 @@ class Settings(BaseSettings):
         env_file_encoding="utf-8",
         extra="ignore",
         case_sensitive=False,
+        # `KEY=` (as .env.example and docker-compose pass for unset values) means "not set",
+        # never an empty secret or an unparsable number.
+        env_ignore_empty=True,
     )
 
     app_env: Environment = Environment.DEVELOPMENT
@@ -81,6 +84,37 @@ class Settings(BaseSettings):
     # External identity (configuration-blocked until set). Comma-separated client IDs.
     google_client_ids: Annotated[list[str], NoDecode] = Field(default_factory=list)
     apple_client_ids: Annotated[list[str], NoDecode] = Field(default_factory=list)
+
+    # ---- AI (Phase 06; docs/AI_PROVIDER_SETUP.md) ----------------------------------------
+    # Off by default. "anthropic" is the implemented real provider; "fake" is for automated
+    # tests only and is refused in production. No model id is hardcoded: set AI_MODEL.
+    ai_enabled: bool = False
+    ai_provider: str = "anthropic"
+    ai_model: str | None = None
+    # Optional cheaper model for short, routine requests (briefings, chat). Unset = AI_MODEL.
+    ai_light_model: str | None = None
+    ai_api_key: SecretStr | None = None
+    ai_request_timeout_seconds: float = Field(default=45.0, gt=0, le=300)
+    ai_max_retries: int = Field(default=1, ge=0, le=3)
+    ai_max_input_tokens: int = Field(default=24_000, ge=1_000, le=400_000)
+    ai_max_output_tokens: int = Field(default=2_000, ge=200, le=32_000)
+    # Server-side refusal fallback within the same provider (Anthropic "fallbacks").
+    ai_provider_fallbacks: bool = True
+    # Quotas and spending (all users of this deployment).
+    ai_daily_user_request_limit: int = Field(default=40, ge=0)
+    ai_monthly_user_request_limit: int = Field(default=600, ge=0)
+    ai_global_daily_budget_usd: float = Field(default=5.0, ge=0)
+    # Pricing metadata for cost estimates (USD per 1M tokens). Unset = cost unknown.
+    ai_price_input_per_mtok: float | None = Field(default=None, ge=0)
+    ai_price_output_per_mtok: float | None = Field(default=None, ge=0)
+
+    @field_validator("ai_provider")
+    @classmethod
+    def _check_ai_provider(cls, value: str) -> str:
+        value = value.strip().lower()
+        if value not in {"anthropic", "fake"}:
+            raise ValueError("AI_PROVIDER must be anthropic or fake")
+        return value
 
     @field_validator("log_level")
     @classmethod
@@ -149,7 +183,29 @@ class Settings(BaseSettings):
                 errors.append("RATE_LIMIT_BACKEND must be redis in production")
         if self.email_transport == "smtp" and not self.smtp_host:
             errors.append("SMTP_HOST is required when EMAIL_TRANSPORT=smtp")
+        if self.is_production and self.ai_provider == "fake":
+            errors.append("AI_PROVIDER=fake is not allowed in production")
+        if self.ai_enabled and self.ai_provider == "anthropic":
+            if self.ai_api_key is None or not self.ai_model:
+                errors.append("AI_ENABLED with AI_PROVIDER=anthropic needs AI_API_KEY and AI_MODEL")
+            # Without prices every cost estimate is unknown and the daily budget never trips.
+            if self.is_production and (
+                self.ai_price_input_per_mtok is None or self.ai_price_output_per_mtok is None
+            ):
+                errors.append(
+                    "AI_PRICE_INPUT_PER_MTOK and AI_PRICE_OUTPUT_PER_MTOK are required in "
+                    "production so AI_GLOBAL_DAILY_BUDGET_USD can be enforced"
+                )
         return errors
+
+    @property
+    def ai_configured(self) -> bool:
+        """True when AI requests can actually be served."""
+        if not self.ai_enabled:
+            return False
+        if self.ai_provider == "fake":
+            return not self.is_production
+        return self.ai_api_key is not None and bool(self.ai_model)
 
     @property
     def is_production(self) -> bool:

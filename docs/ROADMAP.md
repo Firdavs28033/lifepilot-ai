@@ -14,11 +14,9 @@ Phase 02 (Identity & Security) and later phases moved down by one._
 | 02 | Premium UI/UX & Mobile Foundation (+ 02.1 refinement, 02.2 branding) | Design system, components, navigation, all screens, app icon, splash | **Implemented** (pending acceptance) |
 | 03 | Offline-First Persistence | SQLite/Drift local database for tasks, goals, milestones, habits and records; migrations; offline operation; sync-ready ids | **In progress** |
 | 04 | Identity & Security | Guest-first accounts: registration, email verification codes, login, Argon2id, 15-min JWT + rotating refresh tokens with replay detection, sessions, password change/reset, rate limiting, account export + deletion, Google/Apple (configuration-blocked), secure mobile storage, per-account local workspaces | Implemented — awaiting acceptance (not committed); SMTP and Google/Apple unverified; local DB encryption deferred |
-| 05 | Cloud Sync & Multi-Device | Server copies of tasks, goals, milestones, habits and records; push/pull sync with outbox, conflicts, tombstones; consent-based guest import; export/deletion of synced data | Implemented — awaiting acceptance (not committed); SQLCipher and background sync deferred |
-| 06 | Journal & Focus | Activity journal (verified vs user-reported), focus timer | Planned |
-| 07 | Analytics | Deterministic life analytics, life balance | Planned |
-| 08 | AI Foundation | Provider-independent LLM gateway, consent & processing policy, AI daily/weekly review, user-controlled AI memory | Planned |
-| 09 | AI Coach & Voice | AI Life Coach (behind the `AiCoachService` interface), voice assistant | Planned |
+| 05 | Cloud Sync & Multi-Device | Server copies of tasks, goals, milestones, habits and records; push/pull sync with outbox, conflicts, tombstones; consent-based guest import; export/deletion of synced data | Implemented (committed 8f7f246); SQLCipher and background sync deferred |
+| 06 | Life Intelligence AI Engine (Master Prompt 006; absorbs the former Analytics, AI Foundation and AI Coach phases) | Provider gateway, consent per category, deterministic analytics, context builder, memory, coach chat, reviews and briefing, smart planner, goal decomposition, confirmed actions through sync, safety, cost control, evaluation set | Implemented — awaiting acceptance (not committed); real provider configuration-blocked/unverified; scheduled reviews, streaming and notifications deferred |
+| 07+ | Journal & Focus, Voice, Life balance | Activity journal (verified vs user-reported), focus timer, voice assistant | Planned (renumbering to be agreed) |
 | 10 | Integrations | Calendar integrations (explicit consent), health data | Planned |
 | 11 | Finance & Wellbeing | Personal finance, health & wellbeing | Planned |
 | 12 | Social & Monetization | Social accountability, freemium subscriptions | Planned |

@@ -272,7 +272,13 @@ class LifeNotice extends StatelessWidget {
         children: [
           Icon(icon, size: AppSizes.iconMd, color: colors.textSecondary),
           AppSpacing.gapSm,
-          Expanded(child: Text(message, style: Theme.of(context).textTheme.bodySmall)),
+          // Primary text colour: secondary text on the muted surface is below WCAG AA.
+          Expanded(
+            child: Text(
+              message,
+              style: Theme.of(context).textTheme.bodySmall?.copyWith(color: colors.textPrimary),
+            ),
+          ),
         ],
       ),
     );

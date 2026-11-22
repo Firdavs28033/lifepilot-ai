@@ -198,6 +198,21 @@ Deleted rows stay as tombstones (content kept until purge; 90-day retention; pur
 as `SyncService.purge_tombstones`, **not scheduled**). Account deletion removes every row of
 the account through the cascades.
 
+### AI tables (revision 0003, Phase 06)
+
+Additive only. Verified on PostgreSQL 16: `upgrade head`, `alembic check`, `downgrade 0002` +
+`upgrade head`. Every table carries `user_id`; all queries are scoped by it.
+
+| Table | Key columns | Constraints / notes |
+|-------|-------------|---------------------|
+| `ai_preferences` | `user_id` PK, `ai_enabled`, `memory_enabled`, `permitted_categories`, `coaching_style`, `preferred_language`, `review_times`, `consent_version`, `consented_at` | FK `users ON DELETE CASCADE` |
+| `ai_conversations` | `id`, `user_id`, `title`, timestamps | cascade from users |
+| `ai_messages` | `id`, `conversation_id`, `user_id`, `role`, `content`, `status` (`complete`/`failed`/`safety`) | cascade from conversation and user |
+| `ai_memories` | `id`, `user_id`, `memory_type`, `content` (≤ 500), `source` (`user`/`ai_proposal`), `confidence`, `user_confirmed`, `expires_at` | hard delete |
+| `ai_reviews` | `id`, `user_id`, `review_type`, `period_start/end`, `analytics_snapshot` (app-computed), `snapshot_hash`, `content`, `prompt_version`, `generation_status`, `reflection` | snapshot hash deduplicates regeneration |
+| `ai_action_proposals` | `id`, `user_id`, `action_type`, `summary`, `payload`, `status`, `expires_at`, `result`, `conversation_id`/`review_id` (SET NULL) | locked `FOR UPDATE` on confirm |
+| `ai_usage_events` | `id`, `user_id` (SET NULL on delete), provider, model, feature, tokens, `estimated_cost`, `request_status`, `latency_ms` | no content; retention job deferred |
+
 **Deviation from the Phase 04 prompt (documented in AUTHENTICATION.md §7):** display name,
 language and time zone live only in `user_profiles`, not duplicated on `users`.
 
