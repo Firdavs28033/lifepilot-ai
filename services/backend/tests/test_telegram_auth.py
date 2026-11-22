@@ -678,3 +678,13 @@ def test_configuration_errors() -> None:
     )
     assert any("TELEGRAM_APP_REDIRECT_URI" in e for e in bad_app.security_config_errors())
     assert "telegram-secret" not in repr(ok)
+
+
+def test_rejected_token_logs_reason_only(
+    h: AuthHarness, tg: FakeTelegram, caplog: pytest.LogCaptureFixture
+) -> None:
+    tg.claims = {"aud": "987654321", "name": "Secret Person"}
+    assert _browser(h, tg, _start(h))["status"] == "failed"
+    logs = caplog.text + " ".join(str(r.msg) for r in caplog.records)
+    assert "telegram_token_rejected" in logs and "InvalidAudienceError" in logs
+    assert "Secret Person" not in logs and tg.subject not in logs

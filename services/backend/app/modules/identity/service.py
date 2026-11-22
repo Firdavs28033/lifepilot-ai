@@ -837,9 +837,17 @@ class IdentityService:
         try:
             id_token = await telegram.exchange_code(code, self._derive(transaction.id, "pkce"))
             claims = await telegram.verify_id_token(id_token, self._derive(transaction.id, "nonce"))
-        except ExternalTokenError:
+        except ExternalTokenError as exc:
+            # Our fixed reason ("nonce", "stale token"...) and the library error type only;
+            # never the token, its claims or provider messages.
+            logger.warning(
+                "telegram_token_rejected",
+                reason=str(exc),
+                cause=type(exc.__cause__).__name__ if exc.__cause__ else None,
+            )
             return await self._fail_transaction(transaction, "failed")
-        except TelegramUnavailableError:
+        except TelegramUnavailableError as exc:
+            logger.warning("telegram_unavailable", reason=str(exc))
             return await self._fail_transaction(transaction, "unavailable")
         handoff = secrets.token_urlsafe(32)
         transaction.status = "authorized"

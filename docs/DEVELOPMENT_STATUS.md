@@ -878,7 +878,18 @@ rebuilt, `/health/ready` ok, live smoke: providers `telegram: false`, start → 
 Dependencies: backend `httpx==0.28.1` (runtime pin; already in dev). Mobile
 `flutter_web_auth_2: 5.1.0` (system-browser auth; 6.0.0 was released 3 days ago and not used).
 
-Remaining limitations: real Telegram unverified; `nonce` optional (undocumented for this flow);
+### Live Telegram test (2026-11-22, user-authorized; details: TELEGRAM_AUTH_SETUP.md §5a)
+
+Android phone, debug APK, `adb reverse`, local backend through a temporary ngrok tunnel
+(stopped afterwards; `TELEGRAM_AUTH_ENABLED=false` again, `adb reverse` removed).
+**Real Telegram sign-in worked**: account created without email or password, Telegram name as
+display name, second sign-in returned to the same account. Found: the bot must be switched to
+OpenID Connect in BotFather (legacy widget → `redirect_uri required`); three earlier attempts
+were rejected after a successful code exchange for an unlogged reason — the backend now logs
+the rejection reason type (`telegram_token_rejected`, no token data; test added). Not tested
+live: cancellation, linking/unlinking, iOS.
+
+Remaining limitations: no permanent public HTTPS callback; `nonce` optional (undocumented for this flow);
 custom-scheme return until a verified App Link/Universal Link domain exists; Telegram mark drawn
 in code (official asset to be added with approval); Google/Apple still unavailable in the app;
 local workspaces still unencrypted (SQLCipher release blocker); iOS untested.

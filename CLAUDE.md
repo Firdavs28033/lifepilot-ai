@@ -79,7 +79,8 @@ docker-compose.yml      Local development stack only
   (`TelegramOidcClient`, `IdentityService.telegram_*`, app `BrowserAuth`). Never put the client
   secret or any token in the app or in a URL; never request phone or bot-messaging scopes for
   sign-in; never link accounts automatically. Accounts may have no email (`email` is nullable).
-  Real Telegram sign-in stays "unverified" until `docs/TELEGRAM_AUTH_SETUP.md` §5 is done.
+  Real sign-in was verified once on Android via a temporary tunnel (`docs/TELEGRAM_AUTH_SETUP.md`
+  §5a); cancel, linking and iOS remain unverified. Never commit the BotFather credentials.
 - Local workspaces: one SQLite file per account plus the guest file (`WorkspaceRegistry`,
   `WorkspaceController`). Never move, merge, upload or delete workspace files implicitly.
 - Sync (Phase 05): repositories record outbox operations through `SyncStore` **inside the

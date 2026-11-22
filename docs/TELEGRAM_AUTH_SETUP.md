@@ -1,11 +1,10 @@
 # Telegram Sign-In Setup (Prompt 006.2)
 
-**Status: implemented, configuration-blocked, not verified with real Telegram.** The backend
-flow, the mobile UI and all tests exist and pass against a local fake of Telegram's endpoints
-with locally generated keys. **No real Telegram sign-in has been performed.** Until the steps
-in §5 are done, `GET /api/v1/auth/providers` reports `telegram: false`, the app shows
-"Continue with Telegram" as *Not available yet*, and the endpoints answer
-`503 provider_not_configured`. Nothing is simulated.
+**Status: implemented; real sign-in verified once on Android through a temporary ngrok
+tunnel (2026-11-22, §5a). Off by default** (`TELEGRAM_AUTH_ENABLED=false`): without it,
+`GET /api/v1/auth/providers` reports `telegram: false`, the app shows "Continue with Telegram"
+as *Not available yet*, and the endpoints answer `503 provider_not_configured`. A production
+deployment still needs a permanent public HTTPS callback. Nothing is simulated.
 
 Official documentation: <https://core.telegram.org/bots/telegram-login> ·
 discovery: <https://oauth.telegram.org/.well-known/openid-configuration>.
@@ -87,20 +86,44 @@ is required (discovery, token, JWKS). Endpoints from discovery must be HTTPS on 
    redirects to pre-registered URLs. Use a public HTTPS host you control; Telegram does not
    document support for `http://` or `localhost` redirects, so local development needs an HTTPS
    tunnel or a staging host.
+   In the Login Widget screen first tap **Switch to OpenID Connect Login**: the legacy widget
+   only takes a domain and has no Client ID/Secret; with it Telegram answers
+   `redirect_uri required`.
 4. Under **Login Widget → Advanced**, keep the ID token algorithm at **RS256** (the backend pins
    RS256; EdDSA/ES256K are rejected and also disable the `profile` scope at Telegram).
 5. Do not enable or request bot messaging for sign-in. Support: @BotSupport with `#oidc`.
 
+## 5a. Live test (2026-11-22, user-authorized)
+
+Android phone (debug APK, `adb reverse tcp:8000`), local backend exposed through a temporary
+ngrok HTTPS tunnel (stopped afterwards; Telegram switched off again in `.env`), the owner's bot
+switched to **OpenID Connect Login** in BotFather with the full callback URL registered.
+
+- Worked: discovery; authorization page; code exchange (`/token` 200); ID token accepted
+  (RS256, `iss`, `aud`, `exp`, `iat`, `sub`); handoff + app PKCE; new account with **no email
+  and no password**, Telegram name as display name; signing out and in again returned to the
+  **same** account (one identity, one user); audit events `account_created` /
+  `login_succeeded` with `method: telegram`.
+- Lessons: the legacy Login Widget domain field does not apply to OIDC — Telegram answers
+  `redirect_uri required` until the bot is switched to OpenID Connect and the exact callback
+  URL is allowed. ngrok's free tier shows an interstitial page before the callback.
+- Not explained: three earlier attempts (before the bot settings were final) got a token from
+  Telegram that the backend rejected; the rejection reason was not logged then. The backend
+  now logs `telegram_token_rejected` with our fixed reason and the library error type (never
+  the token or claims), so a recurrence will show the cause.
+- Not tested live: cancellation in Telegram, linking/unlinking with real Telegram, iOS,
+  whether Telegram echoes `nonce`.
+
 ## 5. Verification checklist (before reporting Telegram sign-in as working)
 
-- [ ] Discovery reachable from the backend; `GET /auth/providers` → `telegram: true`.
-- [ ] Debug APK: "Continue with Telegram" → Telegram page → approve → back in the app,
+- [x] Discovery reachable from the backend; `GET /auth/providers` → `telegram: true`.
+- [x] Debug APK: "Continue with Telegram" → Telegram page → approve → back in the app,
       signed in; the account has no email and shows the Telegram name.
 - [ ] Inspect one real ID token's claims (no logging in production): confirm `aud` equals the
       Client ID, `sub` is stable across sign-ins, whether `nonce` is echoed. Telegram does not
       document `nonce` for this flow, so a missing `nonce` is accepted when state + PKCE pass
       (§7); if Telegram echoes it, consider making it mandatory.
-- [ ] Second sign-in maps to the same LifePilot account.
+- [x] Second sign-in maps to the same LifePilot account.
 - [ ] Cancel in Telegram → app shows "cancelled", stays signed out.
 - [ ] Link Telegram to an email account; sign in with Telegram → same account.
 - [ ] Unlinking the last method is refused.
@@ -132,7 +155,8 @@ receiving the redirect at all. This requires a domain (not available yet).
 
 ## 7. Known limitations
 
-- Real Telegram sign-in **unverified** (no BotFather credentials, no public HTTPS callback).
+- Real Telegram sign-in verified once on Android through a temporary tunnel only; no
+  permanent public HTTPS callback yet.
 - `nonce` is optional because Telegram documents it only for its JS library.
 - The brand mark is a simplified drawing in code (`TelegramMark`); replace it with the official
   asset from Telegram's brand resources once downloaded with approval.
