@@ -92,7 +92,9 @@ class AuthHarness:
 
 @contextmanager
 def auth_harness(
-    providers: dict[str, IdentityProvider] | None = None, **overrides: Any
+    providers: dict[str, IdentityProvider] | None = None,
+    telegram: Any = None,
+    **overrides: Any,
 ) -> Iterator[AuthHarness]:
     settings = make_settings(database_url=_secret(SQLITE_URL), **overrides)
     app = create_app(settings)
@@ -100,6 +102,8 @@ def auth_harness(
     email = CaptureEmailService()
     app.state.email_service = email
     app.state.identity_providers = providers or {}
+    if telegram is not None:
+        app.state.telegram_auth = telegram
     with TestClient(app, raise_server_exceptions=False) as client:
         client.portal.call(_create_schema, app.state.db_engine)  # type: ignore[union-attr]
         yield AuthHarness(app=app, client=client, email=email)

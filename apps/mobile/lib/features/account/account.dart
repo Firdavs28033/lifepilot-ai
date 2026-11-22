@@ -7,11 +7,13 @@ export 'domain/account.dart' show AccountState, AccountStatus, AccountUser;
 export 'presentation/account_forms.dart'
     show
         AccountWelcomeScreen,
+        AddEmailScreen,
         ForgotPasswordScreen,
         RegisterScreen,
         ResetPasswordScreen,
         SignInScreen,
         VerifyEmailScreen;
+export 'presentation/connected_accounts.dart' show ConnectedAccountsScreen;
 export 'presentation/account_settings.dart'
     show
         AccountDataScreen,

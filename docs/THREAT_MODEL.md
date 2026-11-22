@@ -73,6 +73,20 @@ log access.
 | T46 | Undo overwrites newer user changes | Undo only when every entity still has the version recorded at execution; otherwise `undo_conflict`, nothing written | `test_undo_never_overwrites_newer_user_changes` |
 | T47 | AI silently rearranges other tasks to fit a suggestion | Overlaps are conflicts with offered free slots; other tasks are never modified | `test_overlap_is_a_conflict_with_alternatives_and_nothing_else_moves` |
 
+### Telegram sign-in (Prompt 006.2)
+
+| # | Threat | Mitigation | Evidence |
+|---|--------|------------|----------|
+| T48 | Login CSRF / forged callback | Random state, stored hashed, single use, 10-minute expiry | `test_invalid_or_missing_state`, `test_expired_transaction_rejected_at_callback` |
+| T49 | Callback or code replay | State consumed before the token exchange; codes are single use at Telegram | `test_callback_replay_is_rejected` |
+| T50 | Authorization code interception | PKCE S256 with a server-held verifier; client secret required at the token endpoint | `test_pkce_failure_at_telegram` |
+| T51 | Another app intercepts the custom-scheme redirect | Handoff code is single use, 2 minutes, and needs the app's own PKCE verifier; wrong verifier burns it | `test_app_pkce_failure_burns_the_attempt`, `test_handoff_replay_and_wrong_handoff_rejected` |
+| T52 | Forged or substituted ID token | JWKS signature, RS256 pinned, `iss`/`aud`/`exp`/`iat`/`sub`/`nonce` checks | `test_invalid_id_tokens_are_rejected`, `test_invalid_signature_and_algorithms_rejected` |
+| T53 | Account takeover through linking or matching attributes | No automatic linking; link needs password or recent sign-in and a transaction bound to the account; `identity_in_use` instead of merging; usernames never identities | `test_link_*`, `test_username_is_not_the_identity` |
+| T54 | Lock-out by removing the last method | Unlink refused when nothing else remains | `test_unlink_refuses_last_login_method` |
+| T55 | Email squatting by email-less accounts | Email set only after the code is verified; taken addresses get a notice | `test_add_email_of_another_account_sends_notice_only` |
+| T56 | Tokens or secrets leaking through URLs or logs | No tokens in redirects; secret only in the token request; nothing logged | `test_tokens_never_in_redirects_or_logs` |
+
 ## 4. Out of scope this phase
 
 Admin endpoints (none exist), MFA, WebAuthn, device attestation, certificate pinning, server
@@ -92,3 +106,6 @@ sync of life data, abuse detection beyond rate limits.
 7. Local workspace files are not encrypted at rest beyond OS/device encryption (release blocker).
 8. Tombstoned content stays on the server until the (unscheduled) 90-day purge runs.
 9. Background sync is not available; data syncs only while the app is in the foreground.
+10. Telegram sign-in is configuration-blocked and unverified with real Telegram; `nonce` is
+    optional (undocumented for this flow); the app returns through a custom scheme until a
+    verified App Link / Universal Link domain exists.

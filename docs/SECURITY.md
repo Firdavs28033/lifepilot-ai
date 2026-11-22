@@ -66,6 +66,21 @@ mobile: `apps/mobile/test`); nothing here is externally audited.
 | Mobile: per-account local workspaces; sign-out shows guest data; explicit choice at first sign-in; nothing uploaded | Implemented + tested | `core/data/workspace.dart`, `app/bootstrap.dart` |
 | Tokens never in URLs; email never in route paths (navigation state only) | Implemented | `AccountApi`, `AppRoutes` |
 
+### Telegram sign-in controls (Prompt 006.2; TELEGRAM_AUTH_SETUP.md)
+
+| Control | Status | Where |
+|---------|--------|-------|
+| OIDC Authorization Code + PKCE S256; random 256-bit state stored only as HMAC; 10-minute transactions; state consumed before contacting Telegram (callback replay finds nothing) | Implemented + tested (fake Telegram, local keys) | `IdentityService.telegram_*` |
+| Telegram PKCE verifier and nonce derived by HMAC from the transaction id, never stored; client secret only in the backend token request (HTTP Basic) | Implemented + tested | `modules/identity/telegram.py` |
+| ID token: JWKS signature, RS256 pinned (HS256/none/RS512 rejected), `iss`, `aud`, `exp`, `iat` ≤ 10 min, non-empty `sub`, `nonce` when present | Implemented + tested | `verify_telegram_id_token` |
+| Discovery endpoints must be HTTPS on the issuer host; S256 must be supported | Implemented + tested | `TelegramOidcClient._discover` |
+| App redirect carries only transaction id + single-use 2-minute handoff code; handoff bound to the app's PKCE verifier (wrong verifier burns the attempt); no tokens in URLs; `no-store`, `no-referrer` | Implemented + tested (incl. PostgreSQL concurrency) | `telegram_callback`, `_consume_handoff` |
+| Scopes `openid profile` only; no phone, no bot messaging; only `sub` and `name` used; no client-supplied profile data accepted | Implemented + tested | `SCOPES`, request schemas |
+| Explicit linking (password or recent sign-in, link transaction bound to the account); no merging by name/username/phone/email; last sign-in method cannot be removed | Implemented + tested | link/unlink endpoints |
+| Email-less accounts; added emails take effect only after code verification; addresses of other accounts get a notice, not a code | Implemented + tested | `add_email`, `confirm_email` |
+| Mobile: system browser with ephemeral session; verifier only in memory; refresh token in secure storage as before | Implemented + tested (browser double) | `core/auth/browser_auth.dart` |
+| Real Telegram sign-in | **Configuration-blocked, not verified** | — |
+
 ### Not implemented (future)
 
 MFA (TOTP, then WebAuthn/passkeys), breached-password screening, asymmetric (EdDSA) token

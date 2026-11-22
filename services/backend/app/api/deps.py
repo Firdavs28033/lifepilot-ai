@@ -22,7 +22,12 @@ AppSettings = Annotated[Settings, Depends(get_app_settings)]
 def get_identity_service(request: Request, db: DbSession, settings: AppSettings) -> IdentityService:
     state = request.app.state
     return IdentityService(
-        db, settings, state.token_service, state.email_service, state.identity_providers
+        db,
+        settings,
+        state.token_service,
+        state.email_service,
+        state.identity_providers,
+        state.telegram_auth,
     )
 
 

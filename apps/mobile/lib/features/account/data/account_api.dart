@@ -102,6 +102,89 @@ class AccountApi {
   Future<Map<String, dynamic>> export() async =>
       (await _authed.sendJson('GET', '/api/v1/users/me/export')).data;
 
+  // ---- sign-in providers and Telegram (docs/TELEGRAM_AUTH_SETUP.md) --------------------
+
+  Future<SignInProviders> providers() async =>
+      SignInProviders.fromJson((await _public.sendJson('GET', '/api/v1/auth/providers')).data);
+
+  /// Only the S256 challenge is sent; the verifier stays in memory on this device.
+  Future<BrowserAuthStart> telegramStart(String codeChallenge) async {
+    final res = await _public.sendJson(
+      'POST',
+      '/api/v1/auth/telegram/start',
+      body: {
+        'code_challenge': codeChallenge,
+        'code_challenge_method': 'S256',
+        'device_label': deviceLabel(),
+      },
+    );
+    return BrowserAuthStart.fromJson(res.data);
+  }
+
+  Future<TokenGrant> telegramComplete({
+    required String transactionId,
+    required String handoffCode,
+    required String codeVerifier,
+  }) async {
+    final res = await _public.sendJson(
+      'POST',
+      '/api/v1/auth/telegram/complete',
+      body: {
+        'transaction_id': transactionId,
+        'handoff_code': handoffCode,
+        'code_verifier': codeVerifier,
+      },
+    );
+    return TokenGrant.fromJson(res.data);
+  }
+
+  Future<BrowserAuthStart> telegramLinkStart(String codeChallenge, {String? password}) async {
+    final res = await _authed.sendJson(
+      'POST',
+      '/api/v1/auth/identities/telegram/link',
+      body: {
+        'code_challenge': codeChallenge,
+        'code_challenge_method': 'S256',
+        'password': ?password,
+      },
+    );
+    return BrowserAuthStart.fromJson(res.data);
+  }
+
+  Future<AccountUser> telegramLinkComplete({
+    required String transactionId,
+    required String handoffCode,
+    required String codeVerifier,
+  }) async {
+    final res = await _authed.sendJson(
+      'POST',
+      '/api/v1/auth/identities/telegram/link/complete',
+      body: {
+        'transaction_id': transactionId,
+        'handoff_code': handoffCode,
+        'code_verifier': codeVerifier,
+      },
+    );
+    return AccountUser.fromJson(res.data);
+  }
+
+  Future<AccountUser> unlinkProvider(String provider, {String? password}) async {
+    final res = await _authed.sendJson(
+      'DELETE',
+      '/api/v1/auth/identities/${Uri.encodeComponent(provider)}',
+      body: {'password': ?password},
+    );
+    return AccountUser.fromJson(res.data);
+  }
+
+  /// For accounts without an email: sends a code to [email] (answered generically).
+  Future<void> addEmail(String email) =>
+      _authed.sendJson('POST', '/api/v1/users/me/email', body: {'email': email});
+
+  Future<AccountUser> confirmEmail(String code) async => AccountUser.fromJson(
+    (await _authed.sendJson('POST', '/api/v1/users/me/email/verify', body: {'code': code})).data,
+  );
+
   Future<void> deleteAccount(String? password) =>
       _authed.sendJson('DELETE', '/api/v1/users/me', body: {'password': ?password});
 }

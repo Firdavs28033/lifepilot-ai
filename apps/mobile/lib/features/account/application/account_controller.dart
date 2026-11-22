@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/auth/auth_interceptor.dart';
+import '../../../core/auth/browser_auth.dart';
 import '../../../core/auth/session_store.dart';
 import '../../../core/config/app_environment.dart';
 import '../../../core/data/workspace.dart';
@@ -171,6 +172,84 @@ class AccountController extends Notifier<AccountState> implements AccessTokenSou
     state = state.copyWith(workspaceChoicePending: false);
   }
 
+  // ---- Telegram (docs/TELEGRAM_AUTH_SETUP.md) -----------------------------------------
+
+  /// Scheme of the redirect the backend sends the browser back to
+  /// (`TELEGRAM_APP_REDIRECT_URI`, default `lifepilot://auth/telegram`).
+  static const telegramCallbackScheme = 'lifepilot';
+
+  /// Opens Telegram in the system browser and signs in with the result. Guest data is not
+  /// uploaded: the usual workspace choice and import consent apply afterwards.
+  Future<void> signInWithTelegram() async {
+    final pkce = PkcePair.generate();
+    final start = await _api.telegramStart(pkce.challenge);
+    final handoff = await _browserStep(start);
+    final grant = await _api.telegramComplete(
+      transactionId: start.transactionId,
+      handoffCode: handoff,
+      codeVerifier: pkce.verifier,
+    );
+    final previous = state.user?.id;
+    if (previous != null && previous != grant.user.id) {
+      // Another account: end the old session locally first (its workspace is closed).
+      await _endLocalSession();
+    }
+    await _accept(grant);
+    await _settleWorkspace(grant.user.id);
+  }
+
+  /// Connects Telegram to the signed-in account (explicit; [password] when it has one).
+  Future<void> linkTelegram({String? password}) async {
+    final pkce = PkcePair.generate();
+    final start = await _api.telegramLinkStart(pkce.challenge, password: password);
+    final handoff = await _browserStep(start);
+    final user = await _api.telegramLinkComplete(
+      transactionId: start.transactionId,
+      handoffCode: handoff,
+      codeVerifier: pkce.verifier,
+    );
+    await _setUser(user);
+  }
+
+  Future<void> unlinkProvider(String provider, {String? password}) async =>
+      _setUser(await _api.unlinkProvider(provider, password: password));
+
+  /// Returns the one-time handoff code from the app redirect, or throws
+  /// [BrowserAuthException] (cancelled, expired, failed, unavailable).
+  Future<String> _browserStep(BrowserAuthStart start) async {
+    final Uri back;
+    try {
+      back = await ref
+          .read(browserAuthProvider)
+          .authenticate(start.authorizationUrl, callbackScheme: telegramCallbackScheme);
+    } on BrowserAuthCancelled {
+      throw const BrowserAuthException(BrowserAuthFailure.cancelled);
+    }
+    final params = back.queryParameters;
+    final handoff = params['handoff'];
+    if (params['status'] == 'ok' &&
+        params['transaction_id'] == start.transactionId &&
+        handoff != null &&
+        handoff.isNotEmpty) {
+      return handoff;
+    }
+    throw BrowserAuthException(switch (params['status']) {
+      'cancelled' => BrowserAuthFailure.cancelled,
+      'expired' => BrowserAuthFailure.expired,
+      'unavailable' => BrowserAuthFailure.unavailable,
+      _ => BrowserAuthFailure.failed,
+    });
+  }
+
+  // ---- email for accounts created without one ---------------------------------------
+
+  Future<void> addEmail(String email) async {
+    await _api.addEmail(email.trim());
+    await _reloadUser();
+  }
+
+  Future<void> confirmEmail(String code) async => _setUser(await _api.confirmEmail(code.trim()));
+
   // ---- sign out / delete ------------------------------------------------------------
 
   /// Revokes the session on the server when reachable; always signs out locally.
@@ -226,15 +305,15 @@ class AccountController extends Notifier<AccountState> implements AccessTokenSou
   // ---- account actions ----------------------------------------------------------------
 
   Future<void> verifyEmail(String code) async {
-    final user = state.user;
-    if (user == null) return;
-    await _api.verifyEmail(user.email, code);
+    final email = state.user?.email;
+    if (email == null) return;
+    await _api.verifyEmail(email, code);
     await _reloadUser();
   }
 
   Future<void> resendVerification() async {
-    final user = state.user;
-    if (user != null) await _api.resendVerification(user.email);
+    final email = state.user?.email;
+    if (email != null) await _api.resendVerification(email);
   }
 
   Future<void> updateDisplayName(String? name) async {
@@ -254,6 +333,15 @@ class AccountController extends Notifier<AccountState> implements AccessTokenSou
     state = state.copyWith(user: user, offline: false);
   }
 }
+
+/// Sign-in methods the backend offers; [SignInProviders.none] when it cannot be reached.
+final signInProvidersProvider = FutureProvider<SignInProviders>((ref) async {
+  try {
+    return await ref.watch(accountApiProvider).providers();
+  } on ApiException {
+    return SignInProviders.none;
+  }
+});
 
 final accountControllerProvider = NotifierProvider<AccountController, AccountState>(
   AccountController.new,

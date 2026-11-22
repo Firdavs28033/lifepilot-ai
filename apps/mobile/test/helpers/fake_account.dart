@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:dio/dio.dart';
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:lifepilot/core/auth/browser_auth.dart';
 import 'package:lifepilot/core/data/app_database.dart';
 import 'package:lifepilot/core/data/workspace.dart';
 import 'package:lifepilot/core/network/api_client.dart';
@@ -151,6 +152,115 @@ class FakeAccountApi extends AccountApi {
     'account': {'email': testEmail},
   };
 
+  // ---- Telegram ------------------------------------------------------------------------
+
+  /// What `GET /auth/providers` reports (not recorded in [calls]: it is not an action).
+  bool telegramAvailable = false;
+  Object? telegramError;
+  Object? linkError;
+  Object? unlinkError;
+  String? telegramChallenge;
+  String? telegramVerifier;
+  String? linkPassword;
+  AccountUser? telegramUser;
+
+  @override
+  Future<SignInProviders> providers() async => SignInProviders(telegram: telegramAvailable);
+
+  @override
+  Future<BrowserAuthStart> telegramStart(String codeChallenge) async {
+    calls.add('telegramStart');
+    if (telegramError != null) throw telegramError!;
+    telegramChallenge = codeChallenge;
+    return BrowserAuthStart(
+      transactionId: 'txn-1',
+      authorizationUrl: Uri.parse('https://oauth.telegram.test/auth?state=s'),
+    );
+  }
+
+  @override
+  Future<TokenGrant> telegramComplete({
+    required String transactionId,
+    required String handoffCode,
+    required String codeVerifier,
+  }) async {
+    calls.add('telegramComplete:$transactionId:$handoffCode');
+    telegramVerifier = codeVerifier;
+    return testGrant(user: telegramUser ?? user);
+  }
+
+  @override
+  Future<BrowserAuthStart> telegramLinkStart(String codeChallenge, {String? password}) async {
+    calls.add('telegramLinkStart');
+    linkPassword = password;
+    if (linkError != null) throw linkError!;
+    telegramChallenge = codeChallenge;
+    return BrowserAuthStart(
+      transactionId: 'txn-1',
+      authorizationUrl: Uri.parse('https://oauth.telegram.test/auth?state=s'),
+    );
+  }
+
+  @override
+  Future<AccountUser> telegramLinkComplete({
+    required String transactionId,
+    required String handoffCode,
+    required String codeVerifier,
+  }) async {
+    calls.add('telegramLinkComplete');
+    telegramVerifier = codeVerifier;
+    user = _withProviders(user, [...user.linkedProviders, 'telegram']);
+    return user;
+  }
+
+  @override
+  Future<AccountUser> unlinkProvider(String provider, {String? password}) async {
+    calls.add('unlink:$provider:$password');
+    if (unlinkError != null) throw unlinkError!;
+    user = _withProviders(user, [
+      for (final p in user.linkedProviders)
+        if (p != provider) p,
+    ]);
+    return user;
+  }
+
+  @override
+  Future<void> addEmail(String email) async {
+    calls.add('addEmail:$email');
+    user = AccountUser(
+      id: user.id,
+      email: null,
+      emailVerified: false,
+      pendingEmail: email,
+      hasPassword: user.hasPassword,
+      linkedProviders: user.linkedProviders,
+    );
+  }
+
+  @override
+  Future<AccountUser> confirmEmail(String code) async {
+    calls.add('confirmEmail:$code');
+    if (verifyError != null) throw verifyError!;
+    user = AccountUser(
+      id: user.id,
+      email: user.pendingEmail,
+      emailVerified: true,
+      hasPassword: user.hasPassword,
+      linkedProviders: user.linkedProviders,
+    );
+    return user;
+  }
+
+  static AccountUser _withProviders(AccountUser u, List<String> providers) => AccountUser(
+    id: u.id,
+    email: u.email,
+    emailVerified: u.emailVerified,
+    displayName: u.displayName,
+    pendingEmail: u.pendingEmail,
+    hasPassword: u.hasPassword,
+    linkedProviders: providers,
+  );
+
   @override
   Future<void> deleteAccount(String? password) async {
     calls.add('delete:$password');
@@ -225,5 +335,36 @@ class TestWorkspaceFiles {
   Future<void> delete(String file) async {
     final f = File('${dir.path}/$file.sqlite');
     if (f.existsSync()) f.deleteSync();
+  }
+}
+
+/// A Telegram-only account: no email, no password.
+AccountUser telegramUser({String id = 'tg-user-1'}) => AccountUser(
+  id: id,
+  email: null,
+  emailVerified: false,
+  displayName: 'Telegram User',
+  hasPassword: false,
+  linkedProviders: const ['telegram'],
+);
+
+/// Stands in for the system browser: returns a scripted redirect or throws.
+class FakeBrowserAuth implements BrowserAuth {
+  FakeBrowserAuth({this.redirect});
+
+  /// The app redirect returned after "the user approved in Telegram".
+  Uri? redirect;
+  bool cancel = false;
+  final List<Uri> opened = [];
+
+  static Uri ok({String transactionId = 'txn-1', String handoff = 'handoff-1'}) => Uri.parse(
+    'lifepilot://auth/telegram?transaction_id=$transactionId&handoff=$handoff&status=ok',
+  );
+
+  @override
+  Future<Uri> authenticate(Uri url, {required String callbackScheme}) async {
+    opened.add(url);
+    if (cancel) throw const BrowserAuthCancelled();
+    return redirect ?? ok();
   }
 }

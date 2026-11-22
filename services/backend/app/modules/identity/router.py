@@ -3,25 +3,34 @@
 from __future__ import annotations
 
 import uuid
-from typing import Any
+from typing import Annotated, Any
 
-from fastapi import APIRouter, Depends, Response, status
+from fastapi import APIRouter, Depends, Query, Response, status
+from fastapi.responses import RedirectResponse
 
 from app.api.deps import CurrentPrincipal, Identity, Limits, no_store
 from app.core.errors import ErrorResponse, NotFoundError
 from app.modules.identity.schemas import (
     AcceptedResponse,
+    AddEmailRequest,
+    BrowserAuthCompleteRequest,
+    BrowserAuthStartRequest,
+    BrowserAuthStartResponse,
     ChangePasswordRequest,
+    ConfirmEmailRequest,
     DeleteAccountRequest,
     EmailRequest,
     ExternalLoginRequest,
+    LinkStartRequest,
     LoginRequest,
+    ProvidersResponse,
     RefreshRequest,
     RegisterRequest,
     ResetPasswordRequest,
     SessionListResponse,
     StatusResponse,
     TokenResponse,
+    UnlinkRequest,
     UpdateMeRequest,
     UserResponse,
     VerifyEmailRequest,
@@ -40,6 +49,8 @@ users_router = APIRouter(
 )
 
 PROVIDERS = ("google", "apple")
+LINKABLE_PROVIDERS = ("google", "apple", "telegram")
+QueryParam = Annotated[str | None, Query(max_length=2048)]
 
 
 @auth_router.post("/register", status_code=status.HTTP_202_ACCEPTED)
@@ -142,6 +153,85 @@ async def external_login(
     return await service.external_login(provider, body.id_token, body.nonce, body.device_label)
 
 
+@auth_router.get("/providers")
+async def providers(service: Identity) -> ProvidersResponse:
+    return service.providers()
+
+
+# ---- Telegram (docs/TELEGRAM_AUTH_SETUP.md) ------------------------------------------------
+
+
+@auth_router.post("/telegram/start")
+async def telegram_start(
+    body: BrowserAuthStartRequest, service: Identity, limit: Limits
+) -> BrowserAuthStartResponse:
+    await limit("oauth_ip", limit.ip)
+    return await service.telegram_start(body.code_challenge, body.device_label)
+
+
+@auth_router.get("/telegram/callback", include_in_schema=False)
+async def telegram_callback(
+    service: Identity,
+    limit: Limits,
+    code: QueryParam = None,
+    state: QueryParam = None,
+    error: QueryParam = None,
+) -> RedirectResponse:
+    """Telegram redirects the browser here; the browser is sent back to the app."""
+    await limit("oauth_ip", limit.ip)
+    target = await service.telegram_callback(code, state, error)
+    return RedirectResponse(
+        target,
+        status_code=status.HTTP_302_FOUND,
+        headers={"Cache-Control": "no-store", "Referrer-Policy": "no-referrer"},
+    )
+
+
+@auth_router.post("/telegram/complete")
+async def telegram_complete(
+    body: BrowserAuthCompleteRequest, service: Identity, limit: Limits
+) -> TokenResponse:
+    await limit("oauth_ip", limit.ip)
+    return await service.telegram_complete(
+        body.transaction_id, body.handoff_code, body.code_verifier
+    )
+
+
+@auth_router.post("/identities/telegram/link")
+async def telegram_link_start(
+    body: LinkStartRequest, principal: CurrentPrincipal, service: Identity, limit: Limits
+) -> BrowserAuthStartResponse:
+    await limit("login_account", f"user:{principal.user.id}")
+    return await service.telegram_link_start(principal, body.code_challenge, body.password)
+
+
+@auth_router.post("/identities/telegram/link/complete")
+async def telegram_link_complete(
+    body: BrowserAuthCompleteRequest,
+    principal: CurrentPrincipal,
+    service: Identity,
+    limit: Limits,
+) -> UserResponse:
+    await limit("login_account", f"user:{principal.user.id}")
+    return await service.telegram_link_complete(
+        principal, body.transaction_id, body.handoff_code, body.code_verifier
+    )
+
+
+@auth_router.delete("/identities/{provider}")
+async def unlink_identity(
+    provider: str,
+    body: UnlinkRequest,
+    principal: CurrentPrincipal,
+    service: Identity,
+    limit: Limits,
+) -> UserResponse:
+    if provider not in LINKABLE_PROVIDERS:
+        raise NotFoundError
+    await limit("login_account", f"user:{principal.user.id}")
+    return await service.unlink_identity(principal, provider, body.password)
+
+
 @users_router.get("/me")
 async def get_me(principal: CurrentPrincipal, service: Identity) -> UserResponse:
     return await service.user_response(principal.user)
@@ -152,6 +242,23 @@ async def update_me(
     body: UpdateMeRequest, principal: CurrentPrincipal, service: Identity
 ) -> UserResponse:
     return await service.update_me(principal, body.model_dump(include=body.model_fields_set))
+
+
+@users_router.post("/me/email", status_code=status.HTTP_202_ACCEPTED)
+async def add_email(
+    body: AddEmailRequest, principal: CurrentPrincipal, service: Identity, limit: Limits
+) -> AcceptedResponse:
+    await limit("resend_account", f"user:{principal.user.id}")
+    await service.add_email(principal, body.email)
+    return AcceptedResponse()
+
+
+@users_router.post("/me/email/verify")
+async def confirm_email(
+    body: ConfirmEmailRequest, principal: CurrentPrincipal, service: Identity, limit: Limits
+) -> UserResponse:
+    await limit("verify_account", f"user:{principal.user.id}")
+    return await service.confirm_email(principal, body.code)
 
 
 @users_router.get("/me/export")

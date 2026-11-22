@@ -50,6 +50,13 @@ abstract final class AppColors {
     Color(0xFFA855F7),
     Color(0xFF94A3B8),
   ];
+
+  // Third-party brand colors, used only for that provider's sign-in control.
+  /// Telegram brand blue (sign-in button background; white mark and label on top).
+  static const Color telegram = Color(0xFF2AABEE);
+
+  /// Darker Telegram blue for the pressed/disabled state and dark mode borders.
+  static const Color telegramDark = Color(0xFF229ED9);
 }
 
 /// Status colors not covered by [ColorScheme].

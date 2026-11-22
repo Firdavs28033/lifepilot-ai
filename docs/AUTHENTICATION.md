@@ -84,6 +84,11 @@ Status legend: **Implemented** · **Configuration-blocked** (code present, needs
 | `GET /auth/sessions` | access | Own sessions (no token material) |
 | `DELETE /auth/sessions/{id}` | access | Revoke one own session (404 for others') |
 | `POST /auth/oauth/{provider}` | – | `{id_token, nonce}`; **503 `provider_not_configured`** until configured |
+| `GET /auth/providers` | – | `{google, apple, telegram}` availability (Prompt 006.2) |
+| `POST /auth/telegram/start` · `GET /auth/telegram/callback` · `POST /auth/telegram/complete` | – | Telegram OIDC code flow + PKCE, handoff to the app (TELEGRAM_AUTH_SETUP.md) |
+| `POST /auth/identities/telegram/link` · `…/link/complete` | access + password or recent sign-in | Explicit linking to the signed-in account |
+| `DELETE /auth/identities/{provider}` | access + password or recent sign-in | Unlink; refuses the last sign-in method (`409 last_login_method`) |
+| `POST /users/me/email` · `POST /users/me/email/verify` | access | Email-less accounts add an email (pending until the code is verified) |
 | `GET /users/me` | access | Account + profile |
 | `PATCH /users/me` | access | `display_name`, `preferred_language`, `timezone` only (extra fields → 422) |
 | `GET /users/me/export` | access | JSON export (`lifepilot.account-export.v1`) |
@@ -111,6 +116,22 @@ fields.
   returns 503 and the app shows the buttons as unavailable. Verification logic is tested with
   locally generated keys; real provider sign-in is **not verified**. Setup:
   EXTERNAL_IDENTITY_SETUP.md.
+
+## 8a. Telegram sign-in (Prompt 006.2)
+
+- Backend-managed OpenID Connect Authorization Code flow with PKCE S256 in the system browser;
+  server-side code exchange with the client secret; ID token verified against Telegram's JWKS
+  (RS256 pinned, `iss`, `aud` = client ID, `exp`, `iat` ≤ 10 min old, `sub`, `nonce` when
+  present). Identity = (`telegram`, `sub`); usernames are never identities.
+- The callback returns to the app with a single-use, 2-minute handoff code bound to the app's
+  own PKCE verifier; LifePilot tokens are issued only in the `complete` response body and
+  follow the normal session lifecycle (rotating refresh tokens, secure storage).
+- Telegram shares no email: accounts may have `email = NULL`. Nothing is invented and no email
+  is marked verified. The user can add an email later (verified by code before it is set).
+- Linking is explicit (authenticated, password or a sign-in from the last 5 minutes, separate
+  link transaction bound to the account). Accounts are never merged: a Telegram identity that
+  belongs to another account → `409 identity_in_use`. Unlinking never removes the last method.
+- **Configuration-blocked, not verified with real Telegram.** Setup: TELEGRAM_AUTH_SETUP.md.
 
 ## 9. Account export and deletion
 

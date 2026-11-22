@@ -1,6 +1,6 @@
 # Development Status
 
-_Last updated: 2026-11-21 — Phase 05 (Cloud Sync & Multi-Device), implemented, not committed_
+_Last updated: 2026-11-22 — Prompt 006.2 (Telegram authentication), implemented, not committed. Prompt 006.1 committed as `1ca7374`._
 
 Legend: **Implemented** (built, and verified where stated) · **Planned** · **Deferred** ·
 **Blocked** (cannot proceed or cannot be verified in the current environment).
@@ -838,4 +838,48 @@ cached on the device (they are listed again from the server when online); free-s
 06:00–22:00 unless the planner window is known; outcome tracking counts only, with no per-user
 learning beyond giving the planner the counts; the in-flight and budget limits are per process
 (unchanged from Phase 06).
+
+## Prompt 006.2 — Telegram authentication & identity integration (2026-11-22)
+
+**Status: Implemented — awaiting acceptance (not committed).** Part of Phase 06; Phase 07 not
+started. Checkpoint before starting: Prompt 006.1 committed locally as `1ca7374` (user-approved,
+not pushed). **Real Telegram sign-in is configuration-blocked and unverified** (no BotFather
+credentials, no public HTTPS callback). Guide: `TELEGRAM_AUTH_SETUP.md`; decisions 55–59.
+
+| Area | Status |
+|------|--------|
+| Backend OIDC code flow + PKCE S256 (discovery, server-side exchange with HTTP Basic secret, JWKS RS256-pinned verification of `iss`/`aud`/`exp`/`iat`/`sub`/`nonce`) | Implemented, tested against a local fake Telegram with local keys |
+| Single-use state (10 min), single-use handoff (2 min) bound to the app's PKCE verifier, no tokens in URLs | Implemented, tested (incl. PostgreSQL concurrency) |
+| Endpoints: `GET /auth/providers`, `POST /auth/telegram/start`, `GET /auth/telegram/callback`, `POST /auth/telegram/complete`, `POST /auth/identities/telegram/link` (+ `/link/complete`), `DELETE /auth/identities/{provider}`, `POST /users/me/email` (+ `/verify`) | Implemented, tested |
+| Migration 0005: nullable `users.email`/`normalized_email`, `users.pending_email`, `telegram` provider, `external_auth_transactions`; downgrade refuses while email-less accounts or Telegram identities exist | Implemented; upgrade/check/downgrade/upgrade run on PostgreSQL; refusal verified |
+| Linking (explicit, password or recent sign-in, bound to the account, never merges), unlink with last-method protection, email-less accounts, add email later | Implemented, tested |
+| App: "Continue with Telegram" (only when configured; otherwise "Not available yet"), loading/cancel/expired/failed/unavailable messages, Connected accounts screen, add-email screen, en/uz/ru | Implemented, widget-tested; not tried on a device |
+| Android callback activity (`lifepilot://auth/telegram`) | In the merged debug manifest |
+| iOS | Not built (Windows host) |
+| Future Telegram assistant | Documented only (`TELEGRAM_AUTH_SETUP.md` §8) |
+
+Defects found during this task (fixed): (1) a shared `Query(...)` object made the callback read
+`state` from the `code` parameter (caught by the new tests); (2) `httpx` was only a dev
+dependency, so the rebuilt container failed to start (caught by the live smoke test; now pinned
+in `requirements.txt`).
+
+Checks run (2026-11-22, this session): backend `ruff check` clean, `ruff format --check` clean
+(85 files), `pytest` **290 passed, 18 skipped** (38 new Telegram tests); integration (Docker
+PostgreSQL + Redis) **18 passed**; `alembic upgrade head` + `alembic check` clean on the
+integration DB; downgrade refused with an email-less account, then downgrade 0004 + upgrade OK on
+an empty integration DB; dev DB upgraded to 0005; mutation checks (app PKCE check, state single
+use, handoff single use, audience check, link bound to account, last-method check) each failed
+the tests, code restored and re-tested; `docker compose config --quiet` OK; backend container
+rebuilt, `/health/ready` ok, live smoke: providers `telegram: false`, start → 503
+`provider_not_configured`, callback → 302 `status=expired`. Mobile: `flutter pub get`,
+`dart format` (0 changed), `flutter analyze` clean, `flutter test` **287 passed** (21 new),
+`flutter build apk --debug` built.
+
+Dependencies: backend `httpx==0.28.1` (runtime pin; already in dev). Mobile
+`flutter_web_auth_2: 5.1.0` (system-browser auth; 6.0.0 was released 3 days ago and not used).
+
+Remaining limitations: real Telegram unverified; `nonce` optional (undocumented for this flow);
+custom-scheme return until a verified App Link/Universal Link domain exists; Telegram mark drawn
+in code (official asset to be added with approval); Google/Apple still unavailable in the app;
+local workspaces still unencrypted (SQLCipher release blocker); iOS untested.
 

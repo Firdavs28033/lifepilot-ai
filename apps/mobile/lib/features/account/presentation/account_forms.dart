@@ -53,6 +53,8 @@ class AccountWelcomeScreen extends StatelessWidget {
             onPressed: () => context.push(AppRoutes.accountSignIn),
           ),
           AppSpacing.gapXl,
+          const TelegramSignIn(),
+          AppSpacing.gapLg,
           // Configuration-blocked: shown honestly as unavailable, never simulated.
           for (final (key, label) in [
             ('account-google', l10n.accountGoogle),
@@ -78,6 +80,86 @@ class AccountWelcomeScreen extends StatelessWidget {
           ),
         ],
       ),
+    );
+  }
+}
+
+/// "Continue with Telegram" when the backend has Telegram configured; otherwise an honest
+/// "Not available yet" row (never a button that cannot work).
+class TelegramSignIn extends ConsumerStatefulWidget {
+  const TelegramSignIn({super.key});
+
+  @override
+  ConsumerState<TelegramSignIn> createState() => _TelegramSignInState();
+}
+
+class _TelegramSignInState extends ConsumerState<TelegramSignIn> {
+  var _busy = false;
+  String? _message;
+
+  Future<void> _signIn() async {
+    final l10n = AppLocalizations.of(context);
+    setState(() {
+      _busy = true;
+      _message = null;
+    });
+    try {
+      await ref.read(accountControllerProvider.notifier).signInWithTelegram();
+      if (mounted) context.go(AppRoutes.profile);
+    } on Object catch (e) {
+      if (mounted) setState(() => _message = accountErrorMessage(l10n, e));
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final text = Theme.of(context).textTheme;
+    final providers = ref.watch(signInProvidersProvider);
+    final available = providers.value?.telegram ?? false;
+    if (!available && !providers.isLoading) {
+      return ListTile(
+        key: const Key('account-telegram-unavailable'),
+        leading: const TelegramMark(),
+        title: Text(l10n.accountTelegram, style: text.bodyLarge),
+        subtitle: Align(
+          alignment: AlignmentDirectional.centerStart,
+          child: LifeBadge(label: l10n.accountProviderUnavailable),
+        ),
+        onTap: () => showLifeNotAvailableSheet(
+          context,
+          icon: Icons.key_outlined,
+          title: l10n.accountTelegram,
+          message: l10n.accountTelegramUnavailableBody,
+          closeLabel: l10n.close,
+        ),
+      );
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        LifeTelegramButton(
+          key: const Key('account-telegram'),
+          label: l10n.accountTelegram,
+          loading: _busy || providers.isLoading,
+          onPressed: _signIn,
+        ),
+        AppSpacing.gapXs,
+        Text(l10n.accountTelegramPrivacy, style: text.bodySmall),
+        if (_message != null) ...[
+          AppSpacing.gapSm,
+          Semantics(
+            liveRegion: true,
+            child: Text(
+              _message!,
+              key: const Key('account-telegram-error'),
+              style: text.bodyMedium?.copyWith(color: Theme.of(context).colorScheme.error),
+            ),
+          ),
+        ],
+      ],
     );
   }
 }
@@ -442,6 +524,79 @@ LifeTextField _codeField(AppLocalizations l10n, TextEditingController c, Key key
   validator: (v) =>
       (v ?? '').replaceAll(RegExp('[^A-Za-z0-9]'), '').length == 8 ? null : l10n.accountErrorCode,
 );
+
+/// For accounts without an email (Telegram): add one, then confirm it with the code. The
+/// address becomes the account email only after the code is verified.
+class AddEmailScreen extends ConsumerStatefulWidget {
+  const AddEmailScreen({super.key});
+
+  @override
+  ConsumerState<AddEmailScreen> createState() => _AddEmailScreenState();
+}
+
+class _AddEmailScreenState extends _FormState<AddEmailScreen> {
+  final code = TextEditingController();
+  var _changing = false;
+
+  @override
+  void dispose() {
+    code.dispose();
+    super.dispose();
+  }
+
+  Future<void> _send() => run(() async {
+    await ref.read(accountControllerProvider.notifier).addEmail(email.text);
+    if (mounted) setState(() => _changing = false);
+  });
+
+  Future<void> _confirm() {
+    final l10n = AppLocalizations.of(context);
+    return run(() async {
+      await ref.read(accountControllerProvider.notifier).confirmEmail(code.text);
+      if (!mounted) return;
+      LifeSnackbar.show(context, l10n.accountEmailAdded);
+      context.pop();
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final pending = ref.watch(accountControllerProvider).user?.pendingEmail;
+    if (pending == null || _changing) {
+      return _AccountForm(
+        formKey: formKey,
+        title: l10n.accountAddEmailTitle,
+        intro: l10n.accountAddEmailBody,
+        busy: busy,
+        error: error,
+        actionKey: const Key('add-email-send'),
+        actionLabel: l10n.accountAddEmailSend,
+        onSubmit: _send,
+        fields: [_emailField(l10n, email, key: const Key('add-email-address'))],
+      );
+    }
+    return _AccountForm(
+      formKey: formKey,
+      title: l10n.accountAddEmailTitle,
+      intro: l10n.accountAddEmailCodeBody(pending),
+      busy: busy,
+      error: error,
+      actionKey: const Key('add-email-confirm'),
+      actionLabel: l10n.accountAddEmailConfirm,
+      onSubmit: _confirm,
+      fields: [_codeField(l10n, code, const Key('add-email-code'))],
+      footer: [
+        AppSpacing.gapMd,
+        TextButton(
+          key: const Key('add-email-change'),
+          onPressed: busy ? null : () => setState(() => _changing = true),
+          child: Text(l10n.accountAddEmailSend),
+        ),
+      ],
+    );
+  }
+}
 
 class ForgotPasswordScreen extends ConsumerStatefulWidget {
   const ForgotPasswordScreen({super.key});

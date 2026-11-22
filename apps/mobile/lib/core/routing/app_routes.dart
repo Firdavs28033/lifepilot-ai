@@ -39,6 +39,8 @@ abstract final class AppRoutes {
   static const accountSessions = '/account/sessions';
   static const accountChangePassword = '/account/change-password';
   static const accountData = '/account/data';
+  static const accountConnected = '/account/connected';
+  static const accountAddEmail = '/account/add-email';
 
   // Sync (Phase 05)
   static const syncConflicts = '/sync/conflicts';

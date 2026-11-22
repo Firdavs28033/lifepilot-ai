@@ -75,6 +75,11 @@ docker-compose.yml      Local development stack only
   only via `SessionStore` (refresh token, secure storage) and memory (access token); never in
   SharedPreferences, SQLite, logs or URLs. Authenticated calls go through `accountApiProvider`
   (`AuthInterceptor`). Network errors never sign the user out.
+- Telegram sign-in (Prompt 006.2): browser OIDC code flow + PKCE through the backend only
+  (`TelegramOidcClient`, `IdentityService.telegram_*`, app `BrowserAuth`). Never put the client
+  secret or any token in the app or in a URL; never request phone or bot-messaging scopes for
+  sign-in; never link accounts automatically. Accounts may have no email (`email` is nullable).
+  Real Telegram sign-in stays "unverified" until `docs/TELEGRAM_AUTH_SETUP.md` §5 is done.
 - Local workspaces: one SQLite file per account plus the guest file (`WorkspaceRegistry`,
   `WorkspaceController`). Never move, merge, upload or delete workspace files implicitly.
 - Sync (Phase 05): repositories record outbox operations through `SyncStore` **inside the

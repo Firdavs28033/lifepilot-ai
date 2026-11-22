@@ -85,6 +85,17 @@ class Settings(BaseSettings):
     google_client_ids: Annotated[list[str], NoDecode] = Field(default_factory=list)
     apple_client_ids: Annotated[list[str], NoDecode] = Field(default_factory=list)
 
+    # Telegram sign-in (Prompt 006.2; docs/TELEGRAM_AUTH_SETUP.md). Configuration-blocked until
+    # enabled with BotFather credentials and a public HTTPS callback.
+    telegram_auth_enabled: bool = False
+    telegram_client_id: str | None = None  # the bot id shown under BotFather → Login Widget
+    telegram_client_secret: SecretStr | None = None
+    # Public URL of GET /api/v1/auth/telegram/callback, registered as an Allowed URL.
+    telegram_redirect_uri: str | None = None
+    telegram_oidc_issuer: str = "https://oauth.telegram.org"
+    # Where the callback sends the browser back to the app (custom scheme or App Link).
+    telegram_app_redirect_uri: str = "lifepilot://auth/telegram"
+
     # ---- AI (Phase 06; docs/AI_PROVIDER_SETUP.md) ----------------------------------------
     # Off by default. "anthropic" is the implemented real provider; "fake" is for automated
     # tests only and is refused in production. No model id is hardcoded: set AI_MODEL.
@@ -183,6 +194,7 @@ class Settings(BaseSettings):
                 errors.append("RATE_LIMIT_BACKEND must be redis in production")
         if self.email_transport == "smtp" and not self.smtp_host:
             errors.append("SMTP_HOST is required when EMAIL_TRANSPORT=smtp")
+        errors.extend(self._telegram_config_errors())
         if self.is_production and self.ai_provider == "fake":
             errors.append("AI_PROVIDER=fake is not allowed in production")
         if self.ai_enabled and self.ai_provider == "anthropic":
@@ -197,6 +209,30 @@ class Settings(BaseSettings):
                     "production so AI_GLOBAL_DAILY_BUDGET_USD can be enforced"
                 )
         return errors
+
+    def _telegram_config_errors(self) -> list[str]:
+        if not self.telegram_auth_enabled:
+            return []
+        errors: list[str] = []
+        if not self.telegram_client_id or self.telegram_client_secret is None:
+            errors.append(
+                "TELEGRAM_AUTH_ENABLED needs TELEGRAM_CLIENT_ID and TELEGRAM_CLIENT_SECRET"
+            )
+        if not self.telegram_redirect_uri:
+            errors.append("TELEGRAM_AUTH_ENABLED needs TELEGRAM_REDIRECT_URI")
+        elif not self.telegram_redirect_uri.startswith("https://") and self.is_production:
+            errors.append("TELEGRAM_REDIRECT_URI must use https in production")
+        if not self.telegram_oidc_issuer.startswith("https://"):
+            errors.append("TELEGRAM_OIDC_ISSUER must use https")
+        scheme, sep, _ = self.telegram_app_redirect_uri.partition("://")
+        if not sep or not scheme or scheme in {"http", "javascript", "data", "file"}:
+            errors.append("TELEGRAM_APP_REDIRECT_URI must be https:// or an app scheme")
+        return errors
+
+    @property
+    def telegram_configured(self) -> bool:
+        """True when Telegram sign-in can actually start (all settings present)."""
+        return self.telegram_auth_enabled and not self._telegram_config_errors()
 
     @property
     def ai_configured(self) -> bool:

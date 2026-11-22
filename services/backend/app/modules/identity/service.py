@@ -6,12 +6,17 @@ logs or stores passwords, refresh tokens or codes in clear.
 
 from __future__ import annotations
 
+import base64
+import hashlib
+import hmac
+import secrets
 import uuid
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Any
+from urllib.parse import urlencode
 
-from sqlalchemy import delete, select, update
+from sqlalchemy import delete, func, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -42,6 +47,7 @@ from app.modules.identity.external import ExternalTokenError, IdentityProvider
 from app.modules.identity.models import (
     AuthSession,
     EmailVerificationToken,
+    ExternalAuthTransaction,
     ExternalIdentity,
     PasswordResetToken,
     RefreshTokenHistory,
@@ -50,10 +56,17 @@ from app.modules.identity.models import (
     UserProfile,
 )
 from app.modules.identity.schemas import (
+    BrowserAuthStartResponse,
+    ProvidersResponse,
     SessionResponse,
     TokenResponse,
     UserResponse,
     normalize_email,
+)
+from app.modules.identity.telegram import (
+    TelegramAuth,
+    TelegramUnavailableError,
+    s256,
 )
 from app.modules.intelligence.service import IntelligenceService
 from app.modules.sync.service import SyncService
@@ -63,6 +76,10 @@ logger = get_logger(__name__)
 EXPORT_FORMAT = "lifepilot.account-export.v3"
 
 CodeModel = type[EmailVerificationToken] | type[PasswordResetToken]
+
+# Browser-based provider sign-in (docs/TELEGRAM_AUTH_SETUP.md).
+AUTH_TRANSACTION_TTL = timedelta(minutes=10)
+HANDOFF_TTL = timedelta(minutes=2)
 
 
 @dataclass(frozen=True)
@@ -81,12 +98,14 @@ class IdentityService:
         tokens: AccessTokenService,
         email: EmailService,
         providers: dict[str, IdentityProvider],
+        telegram: TelegramAuth | None = None,
     ) -> None:
         self._db = db
         self._settings = settings
         self._tokens = tokens
         self._email = email
         self._providers = providers
+        self._telegram_auth = telegram
         self._hash_key = (
             settings.token_hash_key.get_secret_value().encode() if settings.token_hash_key else b""
         )
@@ -143,6 +162,7 @@ class IdentityService:
             display_name=profile.display_name if profile else None,
             preferred_language=profile.preferred_language if profile else None,
             timezone=profile.timezone if profile else None,
+            pending_email=user.pending_email,
             has_password=user.password_hash is not None,
             linked_providers=list(providers),
             created_at=user.created_at,
@@ -496,6 +516,7 @@ class IdentityService:
                 "id": str(user.id),
                 "email": user.email,
                 "email_verified": me.email_verified,
+                "pending_email": user.pending_email,
                 "account_status": user.account_status,
                 "has_password": me.has_password,
                 "created_at": user.created_at.isoformat(),
@@ -535,17 +556,24 @@ class IdentityService:
             ),
         }
 
-    async def delete_account(self, principal: Principal, password: str | None) -> None:
+    async def _require_recent_auth(
+        self, principal: Principal, password: str | None, failed_event: str
+    ) -> None:
+        """The password when the account has one; otherwise a session started recently."""
         user = principal.user
         if user.password_hash is not None:
             if password is None or not verify_password(user.password_hash, password):
-                self._audit("account_delete_failed", user.id, principal.session.id)
+                self._audit(failed_event, user.id, principal.session.id)
                 await self._db.commit()
                 raise errors.InvalidPasswordError
         else:
             window = timedelta(seconds=self._settings.recent_auth_window_seconds)
             if utcnow() - principal.session.created_at > window:
                 raise errors.ReauthenticationRequiredError
+
+    async def delete_account(self, principal: Principal, password: str | None) -> None:
+        user = principal.user
+        await self._require_recent_auth(principal, password, "account_delete_failed")
         user_id = user.id
         # Cascades remove profile, sessions, token history, codes and external identities;
         # audit events keep their row with user_id set to NULL (anonymised).
@@ -604,3 +632,332 @@ class IdentityService:
         self._audit("login_succeeded", user.id, response.session_id, method=provider_name)
         await self._db.commit()
         return response
+
+    def providers(self) -> ProvidersResponse:
+        return ProvidersResponse(
+            google="google" in self._providers,
+            apple="apple" in self._providers,
+            telegram=self._telegram_auth is not None,
+        )
+
+    # ---- identities and email for any account ---------------------------------------
+
+    async def unlink_identity(
+        self, principal: Principal, provider: str, password: str | None
+    ) -> UserResponse:
+        """Never removes the last way to sign in."""
+        user = principal.user
+        await self._require_recent_auth(principal, password, "identity_unlink_failed")
+        identity = await self._identity_of(user.id, provider)
+        if identity is None:
+            raise NotFoundError
+        others = (
+            await self._db.execute(
+                select(func.count())
+                .select_from(ExternalIdentity)
+                .where(ExternalIdentity.user_id == user.id, ExternalIdentity.id != identity.id)
+            )
+        ).scalar_one()
+        has_password_login = user.password_hash is not None and user.email is not None
+        if not others and not has_password_login:
+            raise errors.LastLoginMethodError
+        await self._db.delete(identity)
+        self._audit("identity_unlinked", user.id, principal.session.id, provider=provider)
+        await self._db.commit()
+        return await self.user_response(user)
+
+    async def add_email(self, principal: Principal, email: str) -> None:
+        """Email-less accounts only. The address stays pending until its code is verified;
+        an address that already has an account gets a notice, never a code."""
+        user = principal.user
+        if user.email is not None:
+            raise errors.EmailAlreadySetError
+        existing = await self._user_by_email(email)
+        if existing is not None and existing.email is not None:
+            user.pending_email = None
+            await self._db.commit()
+            await self._email.send(existing_account_email(existing.email))
+            return
+        pending = email.strip()
+        user.pending_email = pending
+        code = await self._issue_code(EmailVerificationToken, user)
+        self._audit("email_add_requested", user.id, principal.session.id)
+        await self._db.commit()
+        await self._email.send(
+            verification_email(pending, code, self._settings.one_time_code_ttl_minutes)
+        )
+
+    async def confirm_email(self, principal: Principal, code: str) -> UserResponse:
+        user = principal.user
+        pending = user.pending_email
+        if user.email is not None or pending is None:
+            raise errors.InvalidCodeError
+        if not await self._consume_code(EmailVerificationToken, user, code):
+            raise errors.InvalidCodeError
+        if await self._user_by_email(pending) is not None:
+            user.pending_email = None
+            await self._db.commit()
+            raise errors.EmailInUseError
+        user.email = pending
+        user.normalized_email = normalize_email(pending)
+        user.email_verified_at = utcnow()
+        user.pending_email = None
+        try:
+            await self._db.flush()
+        except IntegrityError as exc:  # registered concurrently
+            await self._db.rollback()
+            raise errors.EmailInUseError from exc
+        self._audit("email_added", user.id, principal.session.id)
+        await self._db.commit()
+        return await self.user_response(user)
+
+    # ---- Telegram (browser-based OIDC, docs/TELEGRAM_AUTH_SETUP.md) -------------------
+
+    def _telegram(self) -> TelegramAuth:
+        if self._telegram_auth is None:
+            raise errors.ProviderNotConfiguredError
+        return self._telegram_auth
+
+    def _derive(self, transaction_id: uuid.UUID, purpose: str) -> str:
+        """PKCE verifier / nonce for Telegram: derived, never stored (43 base64url chars)."""
+        mac = hmac.new(
+            self._hash_key, f"telegram:{purpose}:{transaction_id}".encode(), hashlib.sha256
+        ).digest()
+        return base64.urlsafe_b64encode(mac).rstrip(b"=").decode("ascii")
+
+    def _app_redirect(self, **params: str) -> str:
+        base = self._settings.telegram_app_redirect_uri
+        return f"{base}{'&' if '?' in base else '?'}{urlencode(params)}"
+
+    async def _identity_of(self, user_id: uuid.UUID, provider: str) -> ExternalIdentity | None:
+        return (
+            await self._db.execute(
+                select(ExternalIdentity).where(
+                    ExternalIdentity.user_id == user_id, ExternalIdentity.provider == provider
+                )
+            )
+        ).scalar_one_or_none()
+
+    async def _identity_by_subject(self, provider: str, subject: str) -> ExternalIdentity | None:
+        return (
+            await self._db.execute(
+                select(ExternalIdentity).where(
+                    ExternalIdentity.provider == provider,
+                    ExternalIdentity.provider_subject == subject,
+                )
+            )
+        ).scalar_one_or_none()
+
+    async def telegram_start(
+        self,
+        code_challenge: str,
+        device_label: str | None,
+        *,
+        purpose: str = "login",
+        user_id: uuid.UUID | None = None,
+    ) -> BrowserAuthStartResponse:
+        telegram = self._telegram()
+        now = utcnow()
+        await self._db.execute(
+            delete(ExternalAuthTransaction).where(ExternalAuthTransaction.expires_at <= now)
+        )
+        state = secrets.token_urlsafe(32)
+        transaction = ExternalAuthTransaction(
+            id=uuid.uuid4(),
+            provider="telegram",
+            purpose=purpose,
+            user_id=user_id,
+            state_hash=self._hash(state),
+            app_challenge=code_challenge,
+            status="started",
+            device_label=device_label,
+            created_at=now,
+            expires_at=now + AUTH_TRANSACTION_TTL,
+        )
+        try:
+            url = await telegram.authorization_url(
+                state=state,
+                code_challenge=s256(self._derive(transaction.id, "pkce")),
+                nonce=self._derive(transaction.id, "nonce"),
+            )
+        except TelegramUnavailableError as exc:
+            raise errors.ProviderUnavailableError from exc
+        self._db.add(transaction)
+        await self._db.commit()
+        return BrowserAuthStartResponse(
+            transaction_id=transaction.id, authorization_url=url, expires_at=transaction.expires_at
+        )
+
+    async def telegram_link_start(
+        self, principal: Principal, code_challenge: str, password: str | None
+    ) -> BrowserAuthStartResponse:
+        self._telegram()
+        await self._require_recent_auth(principal, password, "identity_link_failed")
+        if await self._identity_of(principal.user.id, "telegram") is not None:
+            raise errors.IdentityAlreadyLinkedError
+        return await self.telegram_start(
+            code_challenge, None, purpose="link", user_id=principal.user.id
+        )
+
+    async def telegram_callback(
+        self, code: str | None, state: str | None, error: str | None
+    ) -> str:
+        """Handles Telegram's redirect; returns the app URL to send the browser to.
+
+        The state is single-use: it is consumed before Telegram is contacted, so a replayed
+        callback finds nothing to continue. The app URL carries only the transaction id and a
+        single-use handoff code, never LifePilot or Telegram tokens.
+        """
+        if not state:
+            return self._app_redirect(status="failed")
+        now = utcnow()
+        transaction = (
+            await self._db.execute(
+                select(ExternalAuthTransaction)
+                .where(ExternalAuthTransaction.state_hash == self._hash(state))
+                .with_for_update()
+            )
+        ).scalar_one_or_none()
+        if (
+            transaction is None
+            or transaction.provider != "telegram"
+            or transaction.status != "started"
+            or transaction.expires_at <= now
+        ):
+            return self._app_redirect(status="expired")
+        tid = str(transaction.id)
+        transaction.status = "failed"
+        telegram = self._telegram_auth
+        if error or not code or telegram is None:
+            transaction.failure = "cancelled" if error == "access_denied" else "failed"
+            await self._db.commit()
+            return self._app_redirect(transaction_id=tid, status=transaction.failure)
+        transaction.failure = "incomplete"  # consumed now; replaced below on success
+        await self._db.commit()
+        try:
+            id_token = await telegram.exchange_code(code, self._derive(transaction.id, "pkce"))
+            claims = await telegram.verify_id_token(id_token, self._derive(transaction.id, "nonce"))
+        except ExternalTokenError:
+            return await self._fail_transaction(transaction, "failed")
+        except TelegramUnavailableError:
+            return await self._fail_transaction(transaction, "unavailable")
+        handoff = secrets.token_urlsafe(32)
+        transaction.status = "authorized"
+        transaction.failure = None
+        transaction.provider_subject = claims.subject
+        transaction.profile_name = claims.name if transaction.purpose == "login" else None
+        transaction.handoff_hash = self._hash(handoff)
+        transaction.expires_at = utcnow() + HANDOFF_TTL
+        await self._db.commit()
+        return self._app_redirect(transaction_id=tid, handoff=handoff, status="ok")
+
+    async def _fail_transaction(self, transaction: ExternalAuthTransaction, failure: str) -> str:
+        transaction.failure = failure
+        await self._db.commit()
+        return self._app_redirect(transaction_id=str(transaction.id), status=failure)
+
+    async def _consume_handoff(
+        self,
+        transaction_id: uuid.UUID,
+        handoff: str,
+        verifier: str,
+        purpose: str,
+        user_id: uuid.UUID | None = None,
+    ) -> tuple[ExternalAuthTransaction, str, str | None]:
+        """Single use. The handoff proves the browser step; the verifier proves it is the app
+        that started the attempt (an app intercepting the redirect cannot finish it)."""
+        now = utcnow()
+        transaction = (
+            await self._db.execute(
+                select(ExternalAuthTransaction)
+                .where(ExternalAuthTransaction.id == transaction_id)
+                .with_for_update()
+            )
+        ).scalar_one_or_none()
+        if (
+            transaction is None
+            or transaction.provider != "telegram"
+            or transaction.purpose != purpose
+            or transaction.user_id != user_id
+            or transaction.status != "authorized"
+            or transaction.expires_at <= now
+            or transaction.handoff_hash is None
+            or transaction.provider_subject is None
+            or not constant_time_equals(transaction.handoff_hash, self._hash(handoff))
+        ):
+            raise errors.AuthTransactionInvalidError
+        subject, name = transaction.provider_subject, transaction.profile_name
+        # Data minimisation: the subject and name are not kept on the transaction.
+        transaction.provider_subject = None
+        transaction.profile_name = None
+        if not constant_time_equals(transaction.app_challenge, s256(verifier)):
+            transaction.status = "failed"
+            transaction.failure = "pkce"
+            self._audit("external_auth_pkce_failed", transaction.user_id, provider="telegram")
+            await self._db.commit()
+            raise errors.AuthTransactionInvalidError
+        transaction.status = "completed"
+        transaction.completed_at = now
+        return transaction, subject, name
+
+    async def telegram_complete(
+        self, transaction_id: uuid.UUID, handoff: str, verifier: str
+    ) -> TokenResponse:
+        self._telegram()
+        transaction, subject, name = await self._consume_handoff(
+            transaction_id, handoff, verifier, "login"
+        )
+        identity = await self._identity_by_subject("telegram", subject)
+        if identity is not None:
+            user = await self._db.get(User, identity.user_id)
+            if user is None:
+                raise errors.AuthTransactionInvalidError
+            if user.account_status != "active":
+                await self._db.commit()
+                raise errors.AccountDisabledError
+        else:
+            # Email-less account: nothing is invented and no email is marked verified.
+            user = User(email=None, normalized_email=None)
+            self._db.add(user)
+            await self._db.flush()
+            self._db.add(UserProfile(user_id=user.id, display_name=name))
+            self._db.add(
+                ExternalIdentity(user_id=user.id, provider="telegram", provider_subject=subject)
+            )
+            try:
+                await self._db.flush()
+            except IntegrityError as exc:  # the same Telegram account finished concurrently
+                await self._db.rollback()
+                raise errors.AuthTransactionInvalidError from exc
+            self._audit("account_created", user.id, method="telegram")
+        response = await self._new_session(user, transaction.device_label)
+        self._audit("login_succeeded", user.id, response.session_id, method="telegram")
+        await self._db.commit()
+        return response
+
+    async def telegram_link_complete(
+        self, principal: Principal, transaction_id: uuid.UUID, handoff: str, verifier: str
+    ) -> UserResponse:
+        self._telegram()
+        user = principal.user
+        _, subject, _ = await self._consume_handoff(
+            transaction_id, handoff, verifier, "link", user_id=user.id
+        )
+        existing = await self._identity_by_subject("telegram", subject)
+        if existing is not None and existing.user_id != user.id:
+            # Never merge accounts: this Telegram account already signs in elsewhere.
+            self._audit(
+                "identity_link_rejected", user.id, principal.session.id, provider="telegram"
+            )
+            await self._db.commit()
+            raise errors.IdentityInUseError
+        if existing is None:
+            if await self._identity_of(user.id, "telegram") is not None:
+                await self._db.commit()
+                raise errors.IdentityAlreadyLinkedError
+            self._db.add(
+                ExternalIdentity(user_id=user.id, provider="telegram", provider_subject=subject)
+            )
+            self._audit("identity_linked", user.id, principal.session.id, provider="telegram")
+        await self._db.commit()
+        return await self.user_response(user)

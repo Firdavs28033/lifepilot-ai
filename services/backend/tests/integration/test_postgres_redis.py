@@ -31,8 +31,15 @@ from app.infrastructure.database import create_engine, create_session_factory
 from app.infrastructure.email import CaptureEmailService
 from app.main import create_app
 from app.modules.identity import errors
-from app.modules.identity.models import AuthSession, SecurityAuditEvent
+from app.modules.identity.models import (
+    AuthSession,
+    ExternalAuthTransaction,
+    ExternalIdentity,
+    SecurityAuditEvent,
+    User,
+)
 from app.modules.identity.service import IdentityService
+from app.modules.identity.telegram import s256
 from tests.auth_harness import PASSWORD
 from tests.conftest import make_settings, ok_check
 
@@ -45,6 +52,7 @@ pytestmark = [
 ]
 
 TABLES = (
+    "external_auth_transactions",
     "security_audit_events",
     "auth_refresh_token_history",
     "auth_sessions",
@@ -87,7 +95,8 @@ async def test_migrated_schema_matches_models(engine: AsyncEngine) -> None:
             lambda c: {col["name"]: col for col in inspect(c).get_columns("auth_sessions")}
         )
     assert set(TABLES) <= tables
-    assert version == "0004"  # identity, life data + sync, AI (0003), AI actions (0004)
+    # identity, life data + sync, AI (0003), AI actions (0004), Telegram identity (0005)
+    assert version == "0005"
     assert "TIMESTAMP" in str(column["expires_at"]["type"]).upper()
     assert column["expires_at"]["type"].timezone is True
 
@@ -119,6 +128,69 @@ async def test_concurrent_refresh_postgres_serialises(engine: AsyncEngine) -> No
     async with factory() as s:
         session = (await s.execute(select(AuthSession))).scalar_one()
         assert session.revoked_at is None  # a race is not treated as theft
+
+
+class _NoTelegram:
+    """Only the handoff step runs here; Telegram itself is never contacted."""
+
+    async def authorization_url(self, **_: str) -> str:
+        raise AssertionError
+
+    async def exchange_code(self, code: str, code_verifier: str) -> str:
+        raise AssertionError
+
+    async def verify_id_token(self, id_token: str, nonce: str) -> object:
+        raise AssertionError
+
+
+async def test_telegram_handoff_is_single_use_under_concurrency(engine: AsyncEngine) -> None:
+    """Simultaneous completions of one authorized Telegram attempt: exactly one session and one
+    email-less account; the provider CHECK constraint accepts 'telegram' (migration 0005)."""
+    settings = _settings()
+    factory = create_session_factory(engine)
+    tokens = AccessTokenService(settings)
+    verifier = "integration-verifier-" + "v" * 30
+    handoff = "integration-handoff-" + "h" * 30
+
+    def service(session) -> IdentityService:
+        return IdentityService(session, settings, tokens, CaptureEmailService(), {}, _NoTelegram())
+
+    async with factory() as s:
+        svc = service(s)
+        transaction = ExternalAuthTransaction(
+            provider="telegram",
+            purpose="login",
+            state_hash=svc._hash("integration-state"),
+            app_challenge=s256(verifier),
+            handoff_hash=svc._hash(handoff),
+            status="authorized",
+            provider_subject="tg-integration-subject",
+            profile_name="Integration",
+            expires_at=datetime.now(UTC) + timedelta(minutes=2),
+        )
+        s.add(transaction)
+        await s.commit()
+        transaction_id = transaction.id
+
+    async def attempt() -> str:
+        async with factory() as s:
+            try:
+                await service(s).telegram_complete(transaction_id, handoff, verifier)
+                return "ok"
+            except errors.AuthTransactionInvalidError:
+                return "invalid"
+
+    assert sorted(await asyncio.gather(attempt(), attempt(), attempt())) == [
+        "invalid",
+        "invalid",
+        "ok",
+    ]
+    async with factory() as s:
+        users = list((await s.execute(select(User))).scalars())
+        assert len(users) == 1 and users[0].email is None and users[0].normalized_email is None
+        identity = (await s.execute(select(ExternalIdentity))).scalar_one()
+        assert identity.provider == "telegram"
+        assert len(list((await s.execute(select(AuthSession))).scalars())) == 1
 
 
 async def test_utc_timestamps_roundtrip(engine: AsyncEngine) -> None:

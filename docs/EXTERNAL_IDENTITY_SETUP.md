@@ -1,4 +1,10 @@
-# External Identity Setup (Google, Apple)
+# External Identity Setup (Google, Apple, Telegram)
+
+**Telegram** (Prompt 006.2) uses a different, browser-based OIDC code flow with PKCE and has
+its own guide: [TELEGRAM_AUTH_SETUP.md](TELEGRAM_AUTH_SETUP.md). It is configuration-blocked
+and not verified with real Telegram either. Linking (Telegram) and unlinking (any provider)
+are now available: `POST /auth/identities/telegram/link`, `DELETE /auth/identities/{provider}`.
+
 
 **Status: configuration-blocked.** The backend verification code exists and is tested with
 locally generated RSA keys, but **no real Google or Apple sign-in has been performed or

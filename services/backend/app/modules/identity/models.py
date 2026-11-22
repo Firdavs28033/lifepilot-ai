@@ -25,7 +25,7 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 from app.infrastructure.database import Base, UTCDateTime, utcnow
 
 ACCOUNT_STATUSES = ("active", "disabled")
-PROVIDERS = ("google", "apple")
+PROVIDERS = ("google", "apple", "telegram")
 
 
 class User(Base):
@@ -35,8 +35,11 @@ class User(Base):
     )
 
     id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
-    email: Mapped[str] = mapped_column(String(320))
-    normalized_email: Mapped[str] = mapped_column(String(320), unique=True)
+    # Null for accounts created through a provider that shares no email (Telegram).
+    email: Mapped[str | None] = mapped_column(String(320))
+    normalized_email: Mapped[str | None] = mapped_column(String(320), unique=True)
+    # An address the user asked to add; it becomes `email` only after its code is verified.
+    pending_email: Mapped[str | None] = mapped_column(String(320))
     # Null for accounts that only use an external identity.
     password_hash: Mapped[str | None] = mapped_column(String(255))
     email_verified_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
@@ -102,7 +105,7 @@ class ExternalIdentity(Base):
         UniqueConstraint(
             "provider", "provider_subject", name="uq_external_identities_provider_subject"
         ),
-        CheckConstraint("provider IN ('google', 'apple')", name="provider_valid"),
+        CheckConstraint("provider IN ('google', 'apple', 'telegram')", name="provider_valid"),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
@@ -113,6 +116,47 @@ class ExternalIdentity(Base):
     provider_subject: Mapped[str] = mapped_column(String(255))
     created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow, onupdate=utcnow)
+
+
+AUTH_PURPOSES = ("login", "link")
+AUTH_STATUSES = ("started", "authorized", "failed", "completed")
+
+
+class ExternalAuthTransaction(Base):
+    """One browser-based provider sign-in attempt (docs/TELEGRAM_AUTH_SETUP.md).
+
+    Short-lived and single-use. Stores only hashes of the state and handoff code and the app's
+    PKCE challenge; the provider's PKCE verifier and nonce are derived from the id, never
+    stored. ``provider_subject``/``profile_name`` exist only between callback and completion.
+    """
+
+    __tablename__ = "external_auth_transactions"
+    __table_args__ = (
+        CheckConstraint("purpose IN ('login', 'link')", name="purpose_valid"),
+        CheckConstraint(
+            "status IN ('started', 'authorized', 'failed', 'completed')", name="status_valid"
+        ),
+        Index("ix_external_auth_transactions_expires_at", "expires_at"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    provider: Mapped[str] = mapped_column(String(16))
+    purpose: Mapped[str] = mapped_column(String(8))
+    # Set for "link": only this account can complete it.
+    user_id: Mapped[uuid.UUID | None] = mapped_column(
+        Uuid, ForeignKey("users.id", ondelete="CASCADE"), index=True
+    )
+    state_hash: Mapped[str] = mapped_column(String(64), unique=True)
+    app_challenge: Mapped[str] = mapped_column(String(64))
+    handoff_hash: Mapped[str | None] = mapped_column(String(64), unique=True)
+    status: Mapped[str] = mapped_column(String(16), default="started")
+    failure: Mapped[str | None] = mapped_column(String(16))
+    provider_subject: Mapped[str | None] = mapped_column(String(255))
+    profile_name: Mapped[str | None] = mapped_column(String(80))
+    device_label: Mapped[str | None] = mapped_column(String(80))
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
+    expires_at: Mapped[datetime] = mapped_column(UTCDateTime)
+    completed_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
 
 
 class _OneTimeCodeMixin:

@@ -57,7 +57,10 @@ class AccountSection extends ConsumerWidget {
           key: const Key('account-identity'),
           leading: const Icon(Icons.account_circle_outlined, size: AppSizes.iconLg),
           title: Text(
-            user.email,
+            user.email ??
+                (user.isLinked('telegram')
+                    ? (user.displayName ?? l10n.accountSignedInWithTelegram)
+                    : l10n.accountNoEmail),
             style: text.bodyLarge,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
@@ -66,10 +69,13 @@ class AccountSection extends ConsumerWidget {
             spacing: AppSpacing.sm,
             runSpacing: AppSpacing.xs,
             children: [
-              LifeBadge(
-                label: user.emailVerified ? l10n.accountVerifiedBadge : l10n.accountUnverified,
-                tone: user.emailVerified ? LifeTone.success : LifeTone.warning,
-              ),
+              if (user.email != null)
+                LifeBadge(
+                  label: user.emailVerified ? l10n.accountVerifiedBadge : l10n.accountUnverified,
+                  tone: user.emailVerified ? LifeTone.success : LifeTone.warning,
+                )
+              else if (user.isLinked('telegram'))
+                LifeBadge(label: l10n.accountSignedInWithTelegram),
               if (state.offline)
                 LifeBadge(key: const Key('account-offline'), label: l10n.accountOffline),
             ],
@@ -83,13 +89,26 @@ class AccountSection extends ConsumerWidget {
             subtitle: l10n.accountRetry,
             onTap: controller.resume,
           ),
-        if (!user.emailVerified)
+        if (user.email == null)
+          LifeSettingsTile(
+            key: const Key('account-add-email'),
+            icon: Icons.alternate_email,
+            title: l10n.accountAddEmailTitle,
+            onTap: () => context.push(AppRoutes.accountAddEmail),
+          )
+        else if (!user.emailVerified)
           LifeSettingsTile(
             key: const Key('account-verify'),
             icon: Icons.mark_email_unread_outlined,
             title: l10n.accountVerifyTitle,
             onTap: () => context.push(AppRoutes.accountVerifyEmail),
           ),
+        LifeSettingsTile(
+          key: const Key('account-connected'),
+          icon: Icons.link,
+          title: l10n.accountConnectedTitle,
+          onTap: () => context.push(AppRoutes.accountConnected),
+        ),
         LifeSettingsTile(
           key: const Key('account-sessions'),
           icon: Icons.devices_outlined,

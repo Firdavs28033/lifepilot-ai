@@ -108,6 +108,45 @@ class ExternalLoginRequest(_Request):
     device_label: Label = None
 
 
+# RFC 7636: S256 challenge = 43 base64url characters; verifier = 43-128 unreserved characters.
+CodeChallenge = Annotated[str, Field(min_length=43, max_length=43, pattern=r"^[A-Za-z0-9_-]+$")]
+CodeVerifier = Annotated[str, Field(min_length=43, max_length=128, pattern=r"^[A-Za-z0-9._~-]+$")]
+HandoffCode = Annotated[str, Field(min_length=20, max_length=128, pattern=r"^[A-Za-z0-9_-]+$")]
+
+
+class BrowserAuthStartRequest(_Request):
+    """The app's own PKCE challenge: only the app that started the attempt can finish it."""
+
+    code_challenge: CodeChallenge
+    code_challenge_method: Literal["S256"] = "S256"
+    device_label: Label = None
+
+
+class LinkStartRequest(_Request):
+    code_challenge: CodeChallenge
+    code_challenge_method: Literal["S256"] = "S256"
+    # Required when the account has a password (recent authentication).
+    password: AnyPassword | None = None
+
+
+class BrowserAuthCompleteRequest(_Request):
+    transaction_id: uuid.UUID
+    handoff_code: HandoffCode
+    code_verifier: CodeVerifier
+
+
+class UnlinkRequest(_Request):
+    password: AnyPassword | None = None
+
+
+class AddEmailRequest(_Request):
+    email: EmailStr
+
+
+class ConfirmEmailRequest(_Request):
+    code: Code
+
+
 class DeleteAccountRequest(_Request):
     password: AnyPassword | None = None
 
@@ -134,14 +173,29 @@ class StatusResponse(BaseModel):
 
 class UserResponse(BaseModel):
     id: uuid.UUID
-    email: str
+    email: str | None  # null for accounts created with Telegram (no email shared)
     email_verified: bool
     display_name: str | None
     preferred_language: str | None
     timezone: str | None
+    pending_email: str | None = None  # an address added but not verified yet
     has_password: bool
     linked_providers: list[str]
     created_at: datetime
+
+
+class BrowserAuthStartResponse(BaseModel):
+    transaction_id: uuid.UUID
+    authorization_url: str
+    expires_at: datetime
+
+
+class ProvidersResponse(BaseModel):
+    """Which sign-in methods this deployment can serve (no configuration details)."""
+
+    google: bool
+    apple: bool
+    telegram: bool
 
 
 class TokenResponse(BaseModel):

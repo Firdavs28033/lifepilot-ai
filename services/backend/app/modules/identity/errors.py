@@ -102,3 +102,51 @@ class ExternalEmailRequiredError(AppError):
     status_code = 400
     code = "external_email_required"
     message = "The provider did not share an email address."
+
+
+class AuthTransactionInvalidError(AppError):
+    """Unknown, expired, replayed or tampered sign-in attempt (which one is not revealed)."""
+
+    status_code = 400
+    code = "auth_transaction_invalid"
+    message = "This sign-in attempt is invalid or has expired. Please try again."
+
+
+class ProviderUnavailableError(AppError):
+    status_code = 503
+    code = "provider_unavailable"
+    message = "The sign-in provider could not be reached. Please try again later."
+
+
+class IdentityAlreadyLinkedError(AppError):
+    status_code = 409
+    code = "identity_already_linked"
+    message = "This sign-in method is already connected."
+
+
+class IdentityInUseError(AppError):
+    """The provider identity belongs to another LifePilot account (accounts are never merged)."""
+
+    status_code = 409
+    code = "identity_in_use"
+    message = "This account is already connected to another LifePilot account."
+
+
+class LastLoginMethodError(AppError):
+    status_code = 409
+    code = "last_login_method"
+    message = "This is your only way to sign in. Add another method first."
+
+
+class EmailAlreadySetError(AppError):
+    status_code = 409
+    code = "email_already_set"
+    message = "This account already has an email address."
+
+
+class EmailInUseError(AppError):
+    """Only after the caller proved control of the mailbox (so nothing is disclosed)."""
+
+    status_code = 409
+    code = "email_in_use"
+    message = "This email address already belongs to another account."

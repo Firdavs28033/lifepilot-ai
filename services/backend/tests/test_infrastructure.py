@@ -66,6 +66,7 @@ def test_metadata_has_naming_convention_and_expected_tables() -> None:
         "auth_sessions",
         "auth_refresh_token_history",
         "external_identities",
+        "external_auth_transactions",
         "email_verification_tokens",
         "password_reset_tokens",
         "security_audit_events",

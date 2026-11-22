@@ -26,6 +26,8 @@ dependencies:
   path_provider: ^2.1.6
   flutter_secure_storage: ^10.3.4
   crypto: ^3.0.8
+  # Telegram sign-in: system browser (Custom Tabs / ASWebAuthenticationSession), Prompt 006.2.
+  flutter_web_auth_2: 5.1.0
 
 dev_dependencies:
   flutter_test:

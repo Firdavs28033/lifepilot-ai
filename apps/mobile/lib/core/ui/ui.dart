@@ -2,6 +2,7 @@
 library;
 
 export 'life_badges.dart';
+export 'life_brand_buttons.dart';
 export 'life_buttons.dart';
 export 'life_card.dart';
 export 'life_charts.dart';

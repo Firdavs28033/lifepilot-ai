@@ -172,11 +172,12 @@ application-generated UUIDs (v4).
 
 | Table | Columns (key points) | Constraints / indexes |
 |-------|----------------------|-----------------------|
-| `users` | `id`, `email` (as entered), `normalized_email` (trimmed, lower-case), `password_hash` (Argon2id; NULL for external-only accounts), `email_verified_at`, `account_status` (`active`/`disabled`), `created_at`, `updated_at` | `uq_users_normalized_email`, `ck_users_account_status_valid` |
+| `users` | `id`, `email` (as entered; NULL for Telegram accounts without one, revision 0005), `normalized_email` (trimmed, lower-case; NULL likewise), `pending_email` (added, not yet verified; 0005), `password_hash` (Argon2id; NULL for external-only accounts), `email_verified_at`, `account_status` (`active`/`disabled`), `created_at`, `updated_at` | `uq_users_normalized_email` (several NULLs allowed), `ck_users_account_status_valid` |
 | `user_profiles` | `user_id` (PK, FK), `display_name` (≤80), `avatar_reference`, `preferred_language` (`en`/`uz`/`ru`), `timezone` (IANA, validated), timestamps | FK → `users` `ON DELETE CASCADE` |
 | `auth_sessions` | `id`, `user_id`, `token_family_id`, `refresh_token_hash` (HMAC-SHA256 hex), `device_label`, `created_at`, `expires_at` (absolute, 30 d), `last_used_at`, `revoked_at`, `revoke_reason` | unique `token_family_id`, unique `refresh_token_hash`, `ix_auth_sessions_user_id_revoked_at`, FK cascade |
 | `auth_refresh_token_history` | `id`, `session_id`, `token_hash`, `rotated_at` | unique `token_hash`, index `session_id`, FK → `auth_sessions` cascade |
-| `external_identities` | `id`, `user_id`, `provider` (`google`/`apple`), `provider_subject`, timestamps | `uq_external_identities_provider_subject`, `ck_…_provider_valid`, FK cascade |
+| `external_identities` | `id`, `user_id`, `provider` (`google`/`apple`/`telegram` since 0005), `provider_subject`, timestamps | `uq_external_identities_provider_subject`, `ck_…_provider_valid`, FK cascade |
+| `external_auth_transactions` (0005) | `id`, `provider`, `purpose` (`login`/`link`), `user_id` (link only), `state_hash`, `app_challenge` (S256), `handoff_hash`, `status` (`started`/`authorized`/`failed`/`completed`), `failure`, `provider_subject` + `profile_name` (only between callback and completion), `device_label`, `created_at`, `expires_at`, `completed_at` | unique `state_hash`, unique `handoff_hash`, index `expires_at`, FK → `users` cascade; expired rows deleted on each start. Downgrade 0005 refuses while email-less accounts or Telegram identities exist |
 | `email_verification_tokens` | `id`, `user_id`, `code_hash`, `expires_at`, `used_at`, `attempts`, `created_at` | index `user_id`, FK cascade |
 | `password_reset_tokens` | same shape as verification tokens | index `user_id`, FK cascade |
 | `security_audit_events` | `id`, `user_id` (nullable), `session_id`, `event_type`, `details` (JSON, non-secret), `created_at` | FK → `users` `ON DELETE SET NULL`; indexes `created_at`, (`user_id`, `created_at`) |

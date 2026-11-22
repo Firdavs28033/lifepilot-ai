@@ -15,7 +15,9 @@ class CachedIdentity {
   });
 
   final String userId;
-  final String email;
+
+  /// Null for accounts created with Telegram (no email shared).
+  final String? email;
   final bool emailVerified;
   final String? displayName;
 
@@ -29,10 +31,10 @@ class CachedIdentity {
   static CachedIdentity? fromJson(Object? json) {
     if (json is! Map<String, dynamic>) return null;
     final id = json['id'], email = json['email'];
-    if (id is! String || email is! String) return null;
+    if (id is! String || (email != null && email is! String)) return null;
     return CachedIdentity(
       userId: id,
-      email: email,
+      email: email as String?,
       emailVerified: json['email_verified'] == true,
       displayName: json['display_name'] is String ? json['display_name'] as String : null,
     );

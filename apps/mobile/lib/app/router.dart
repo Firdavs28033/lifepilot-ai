@@ -37,6 +37,8 @@ const _signedInOnly = {
   AppRoutes.accountSessions,
   AppRoutes.accountChangePassword,
   AppRoutes.accountData,
+  AppRoutes.accountConnected,
+  AppRoutes.accountAddEmail,
   AppRoutes.aiConsent,
   AppRoutes.aiSettings,
   AppRoutes.aiReview,
@@ -144,6 +146,8 @@ final routerProvider = Provider<GoRouter>((ref) {
         builder: (_, _) => const ChangePasswordScreen(),
       ),
       GoRoute(path: AppRoutes.accountData, builder: (_, _) => const AccountDataScreen()),
+      GoRoute(path: AppRoutes.accountConnected, builder: (_, _) => const ConnectedAccountsScreen()),
+      GoRoute(path: AppRoutes.accountAddEmail, builder: (_, _) => const AddEmailScreen()),
       GoRoute(path: AppRoutes.syncConflicts, builder: (_, _) => const SyncConflictsScreen()),
       GoRoute(
         path: AppRoutes.syncImportGuest,
