@@ -3,8 +3,7 @@
 A global, privacy-first, AI-powered personal life operating system.
 **PLAN → ACT → TRACK → ANALYZE → IMPROVE.**
 
-> Status: **Phase 01 — Project Foundation.** No product features yet.
-> See [`docs/DEVELOPMENT_STATUS.md`](docs/DEVELOPMENT_STATUS.md).
+> **Status: Early development.** LifePilot AI includes a Flutter mobile app and a FastAPI backend for personal planning and tracking, with account workflows and offline synchronization. See the [development status](docs/DEVELOPMENT_STATUS.md) for implemented and planned work.
 
 ## Repository
 
@@ -64,3 +63,7 @@ docker compose config --quiet
 - [Design system](docs/DESIGN_SYSTEM.md)
 - [Security](docs/SECURITY.md)
 - [Development status](docs/DEVELOPMENT_STATUS.md)
+
+## License
+
+[MIT](LICENSE)
